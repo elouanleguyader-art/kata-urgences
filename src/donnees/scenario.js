@@ -213,6 +213,13 @@ export const GRAINES = Array.from({ length: 8 }, (_, i) => 101 + i * 37);
  */
 export const GAIN_POSSIBLE = { A: 69, B: 59, C: 67, D: 63 };
 
+/**
+ * Coaching « Trouvez la faille » (section 23.6) : une prédiction qui annonce ce gain ou plus en une semaine est
+ * trop optimiste. Au calibrage (8 graines, 02/12/2026), la meilleure expérience seule fait gagner 33 min au plus
+ * au cycle 1, toutes variantes confondues (C : circuit court ou sans interruption) : 45 min laisse de la marge.
+ */
+export const PREDICTION_OPTIMISTE = 45;
+
 /** Effets des événements surprise sur une semaine simulée. */
 export const EVENEMENTS = {
   grippe: { options: { afflux: 1.1 } },
@@ -248,3 +255,16 @@ export function construireParametres(variante, cartes = [], { moral = 70, cycle 
 
 /** Événements surprise qui changent la semaine simulée (les autres demandent seulement une décision). */
 export const EVENEMENTS_SIMULES = Object.keys(EVENEMENTS).filter((id) => EVENEMENTS[id].regler || EVENEMENTS[id].options);
+
+/**
+ * Événements tirés au sort par chaque binôme au début d'un cycle (cahier des charges, section 23.4).
+ * Cycle 2 : un aléa qui pèse sur la semaine simulée, pour apprendre à ne pas conclure trop vite.
+ * Cycle 3 : une décision sous pression, qui rapporte des points de rigueur et peut donner le badge « Sang-froid ».
+ * Un événement déjà vécu dans la partie (tiré ou déclenché par l'animateur) n'est jamais tiré une seconde fois.
+ */
+export const EVENEMENTS_AUTO = {
+  2: ['grippe', 'panne', 'absente', 'accident'],
+  3: ['grippe', 'ars', 'journaliste'],
+};
+/** Numéro d'un événement tiré au sort : au-delà de ceux de l'animateur (1 à 6), pour ne jamais les confondre. */
+export const numeroEvenementAuto = (cycle) => 100 + cycle;

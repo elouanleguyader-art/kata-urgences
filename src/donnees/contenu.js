@@ -10,14 +10,20 @@
  * Mise en forme : **texte** s'affiche en gras. Toutes les données sont fictives.
  */
 
-export const MENTION_FICTIVE = 'Données fictives, à but pédagogique';
+export const MENTION_FICTIVE = 'Jeu pédagogique : personnages et chiffres fictifs';
+
+/**
+ * Le jeu se déroule au CHU de Toulouse, choix du groupe (02/12/2026). Le CHU n'est qu'un décor : cet avertissement
+ * s'affiche sur l'accueil du jeu et de l'écran animateur. Aucun logo, aucune charte graphique du CHU. AJOUT
+ */
+export const AVERTISSEMENT_LIEU = "Le CHU de Toulouse sert de décor. Les personnages, les chiffres et les situations sont inventés et ne décrivent pas le fonctionnement réel de ses urgences. Ce jeu étudiant n'est ni produit ni approuvé par le CHU.";
 
 // ---------------------------------------------------------------------------
 // Personnages (bible, section 2)
 // ---------------------------------------------------------------------------
 
 export const PERSONNAGES = {
-  sophie: { nom: 'Sophie Delorme', fonction: "Directrice de l'hôpital", initiale: 'S', type: 'direction' },
+  sophie: { nom: 'Sophie Delorme', fonction: 'Directrice des urgences', initiale: 'S', type: 'direction' },
   nadia: { nom: 'Nadia', fonction: 'Cadre de santé', initiale: 'N', type: 'guide' },
   karim: { nom: 'Karim', fonction: "Infirmier d'accueil et d'orientation (IOA)", initiale: 'K', type: 'soignant' },
   lemaire: { nom: 'Dr Lemaire', fonction: 'Médecin urgentiste, chef de service', initiale: 'L', type: 'soignant' },
@@ -37,7 +43,7 @@ export const PERSONNAGES = {
 // ---------------------------------------------------------------------------
 
 export const ACCUEIL = {
-  lieu: 'Centre hospitalier de Saint-Kaizen',
+  lieu: 'CHU de Toulouse, service des urgences',
   titre: 'Kata Urgences',
   message: 'Le service des urgences a besoin de vous.',
   boutonUnAppareil: 'Jouer à deux sur cet appareil', // AJOUT (mode secours)
@@ -87,13 +93,16 @@ export const DEUX_APPAREILS = {
     defi: 'Écoutez la directrice avec lui. Ensuite, vous lui demanderez de redire le défi avec ses mots.', // AJOUT
     relances: 'Relances suggérées', // bible (écran coach pendant l'acte 2)
     cible: 'Ensuite, vous jugerez sa condition cible avec cette grille :', // AJOUT
-    questions: 'Quand il aura choisi, vous poserez les 5 questions :', // AJOUT
+    questions: 'Quand il aura choisi, vous lirez ses réponses à ces 5 questions et chercherez la faille :', // MODIFIÉ (section 23.6)
     resultat: 'Regardez le résultat ensemble. Pour creuser :', // AJOUT
     tourCoach: 'Au tour du coach', // AJOUT
     defiCoach: 'Votre coach va vous demander de redire le défi avec vos mots. Répondez-lui à voix haute.', // AJOUT
     cibleCoach: "Votre coach examine votre condition cible. Expliquez-lui votre choix s'il vous le demande.", // AJOUT
     cibleProposee: 'Votre condition cible', // AJOUT
-    coaching: 'Votre coach vous pose les 5 questions. Répondez-lui à voix haute.', // AJOUT
+    coaching: 'Votre coach lit vos réponses aux 5 questions et cherche la faille. Préparez-vous à justifier vos choix.', // MODIFIÉ (section 23.6)
+    vosReponses: 'Vos réponses', // AJOUT
+    relances: 'Votre coach vous pose ces questions. Répondez-lui à voix haute :', // AJOUT
+    feuVert: 'Votre coach donne le feu vert.', // AJOUT
     aide: 'Sur votre storyboard', // AJOUT
   },
 };
@@ -136,7 +145,7 @@ export const CONNEXION = {
 
 /** Écran animateur, projeté au mur (cahier des charges, section 8 ; maquette). AJOUT sauf mention */
 export const ANIMATEUR = {
-  lieu: 'Saint-Kaizen, service des urgences', // maquette
+  lieu: 'CHU de Toulouse, service des urgences',
   titreAccueil: 'Écran animateur',
   ouvrir: 'Ouvrir une session',
   consignes: [
@@ -160,6 +169,18 @@ export const ANIMATEUR = {
   fermer: 'Fermer la session',
   confirmerFermer: 'Fermer la session ? Les binômes en cours ne seront plus affichés.',
   son: { actif: 'Son activé', coupe: 'Son coupé' },
+  // AJOUT (section 23.4) : chaque binôme tire un événement au début des cycles 2 et 3
+  evenementsAuto: {
+    actifs: 'Événements auto',
+    coupes: 'Événements auto coupés',
+    aide: 'Chaque binôme tire un événement surprise au début des cycles 2 et 3. Vos boutons restent actifs.',
+  },
+  // AJOUT (section 23.5) : un nom d'équipe déplacé se masque d'un clic, l'équipe s'affiche alors par son code
+  masque: {
+    masquer: 'Masquer ce nom',
+    afficher: 'Afficher ce nom',
+    equipe: (code) => `Équipe ${code}`,
+  },
   aucunBinome: 'Aucun binôme pour l\'instant. Les joueurs touchent « Créer un binôme » sur leur téléphone.',
   nbBinomes: (n) => `${n} binôme${n > 1 ? 's' : ''}`,
   collectif: {
@@ -223,7 +244,7 @@ export const QUESTIONS_DEBAT = [
 ];
 
 export const BINOME = {
-  titre: 'Votre binôme',
+  titre: 'Votre équipe', // MODIFIÉ (section 23.5) : « Votre binôme »
   autreNom: 'Un autre nom',
   choixRoles: 'Qui commence comme apprenant ? Vous échangerez les rôles à mi-partie.',
   roles: {
@@ -253,9 +274,47 @@ export const NOMS_BINOMES = [
   'Les Compresses Express',
 ];
 
+/**
+ * Personnalisation de l'équipe (cahier des charges, section 23.5). AJOUT
+ * Le nom tiré au sort ci-dessus n'est qu'une proposition : l'équipe peut écrire le sien, choisir un emblème et une
+ * couleur. Ils s'affichent sur l'écran de la salle ; l'animateur peut y masquer un nom déplacé.
+ */
+export const EQUIPE = {
+  nomMax: 24,
+  champNom: "Nom d'équipe",
+  aideNom: "24 caractères au plus. Il s'affiche sur l'écran de la salle.",
+  autreNom: 'Un nom au hasard',
+  emblemes: { titre: 'Emblème' },
+  couleurs: { titre: 'Couleur' },
+  /** Emblèmes : des émojis courants, lisibles sur téléphone comme au vidéoprojecteur. */
+  listeEmblemes: [
+    { id: 'ambulance', signe: '🚑', nom: 'Ambulance' },
+    { id: 'stethoscope', signe: '🩺', nom: 'Stéthoscope' },
+    { id: 'pansement', signe: '🩹', nom: 'Pansement' },
+    { id: 'gelule', signe: '💊', nom: 'Gélule' },
+    { id: 'cerveau', signe: '🧠', nom: 'Cerveau' },
+    { id: 'eclair', signe: '⚡', nom: 'Éclair' },
+    { id: 'chouette', signe: '🦉', nom: 'Chouette' },
+    { id: 'tortue', signe: '🐢', nom: 'Tortue (pas à pas)' },
+  ],
+  /** Couleurs assez foncées pour un texte blanc dessus (contraste 4,5:1 au moins). */
+  listeCouleurs: [
+    { id: 'bleu', valeur: '#2457B3', nom: 'Bleu' },
+    { id: 'vert', valeur: '#1D7A4E', nom: 'Vert' },
+    { id: 'corail', valeur: '#C2410C', nom: 'Corail' },
+    { id: 'violet', valeur: '#6D3FC0', nom: 'Violet' },
+    { id: 'rose', valeur: '#B4235F', nom: 'Rose' },
+    { id: 'canard', valeur: '#0E7490', nom: 'Bleu canard' },
+    { id: 'olive', valeur: '#5B6B12', nom: 'Olive' },
+    { id: 'ardoise', valeur: '#334155', nom: 'Ardoise' },
+  ],
+  /** Nom affiché à la salle quand l'animateur l'a masqué. */
+  nomMasque: (code) => `Équipe ${code}`,
+};
+
 /** Tutoriel avec Nadia : 4 bulles. La 3e a une version par rôle. */
 export const TUTORIEL = [
-  { texte: "Bonjour, moi c'est Nadia, cadre de santé. Bienvenue aux urgences de Saint-Kaizen." },
+  { texte: "Bonjour, moi c'est Nadia, cadre de santé. Bienvenue aux urgences du CHU de Toulouse." },
   { texte: 'Ici, on ne cherche pas la solution miracle. On avance par petites expériences, et on apprend à chaque fois.' },
   {
     parRole: {
@@ -290,7 +349,8 @@ export const ACTES = {
   },
   5: {
     titre: 'Le cas réel', court: 'Cas réel', sousTitre: '« Et dans un vrai hôpital ? »', duree: 3,
-    coupDePouce: 'Fiez-vous à ce que vous avez vécu dans le jeu pour estimer.',
+    // MODIFIÉ (section 23.8) : l'acte 5 ne demande plus d'estimer, la réponse est dans l'extrait
+    coupDePouce: "La réponse est dans l'extrait : cherchez la phrase qui donne le chiffre ou la date.",
   },
   bilan: { titre: 'Le bilan', court: 'Bilan', sousTitre: '« Qu\'avez-vous appris ? »', duree: 3 },
 };
@@ -482,7 +542,8 @@ export const POSTES = {
     interviews: [
       {
         question: 'Comment se passe votre attente ?',
-        citation: 'Franchement, ici c\'est le pire hôpital de France.',
+        // Changé le 02/12/2026 : « le pire hôpital de France » visait un vrai hôpital depuis le passage au CHU de Toulouse
+        citation: 'Franchement, les urgences, c\'est toujours pire que partout ailleurs.',
         auteur: 'lucas', reponse: 'opinion', explication: 'Un jugement global, sans comparaison.',
       },
       {
@@ -914,6 +975,7 @@ export const ACTE4 = {
     budgetInsuffisant: 'Budget insuffisant', // bible
     dejaEnPlace: 'Déjà en place', // AJOUT
     prediction: 'Selon vous, le temps de passage médian va passer à…',
+    pasEncore: 'Pas encore de prédiction', // AJOUT (lecteur d'écran, section 23.3)
     reperePlancher: '2 h 00', // AJOUT
     repereActuel: 'Actuel', // maquette
     verrou: 'En attente de votre coach', // maquette
@@ -924,41 +986,98 @@ export const ACTE4 = {
     lancer: 'Lancer la semaine simulée', // AJOUT
     modifie: 'Vous avez modifié votre expérience : le coach doit la revalider.', // AJOUT
   },
+  /**
+   * Coaching « Trouvez la faille » (cahier des charges, section 23.6). MODIFIÉ : les 5 questions ne se posent plus
+   * une à une. Le coach lit d'un coup les réponses de l'apprenant, signale celles qui clochent, puis pose à voix
+   * haute la question de relance de chaque faille. Au cycle 1, un repère sous chaque réponse dit quoi vérifier.
+   */
   coach: {
     titre: (n) => `Coaching, cycle ${n}`, // maquette
-    question: (k) => `Question ${k} sur 5`, // maquette
-    reponseDirecte: "Réponse de l'apprenant", // maquette (« en direct » en mode deux appareils)
-    reperes: 'Repères pour juger la réponse', // maquette
-    relancer: 'Relancer avec une question', // maquette
-    suivante: 'Question suivante', // AJOUT
-    renvoyer: 'Renvoyer', // maquette
-    deverrouiller: 'Déverrouiller', // maquette
-    toutesLesQuestions: 'Posez les 5 questions avant de déverrouiller.', // AJOUT
-    choisirRelance: 'Choisissez la question à poser avant de renvoyer.', // AJOUT
+    sousTitre: 'Trouvez la faille', // AJOUT
+    consigne: "Voici ce que répond l'apprenant aux 5 questions. Une ou deux réponses peuvent clocher, ou aucune. Touchez celles qui vous semblent fragiles.", // AJOUT
+    guide: (gain, perte) => `Sous chaque réponse, un repère vous dit quoi vérifier. Une faille trouvée rapporte ${gain} points, une réponse signalée à tort en coûte ${perte}.`, // AJOUT
+    repere: 'À vérifier :', // AJOUT
+    signaler: 'Signaler cette réponse', // AJOUT (lecteur d'écran)
+    signalee: 'Faille signalée', // AJOUT
+    valider: 'Rien à redire : feu vert', // AJOUT
+    renvoyer: (n) => `Renvoyer avec ${n} question${n > 1 ? 's' : ''}`, // AJOUT
+    verdict: 'Le verdict', // AJOUT
+    trouvee: (pts) => `Faille trouvée : +${pts}`, // AJOUT
+    fausseAlerte: (pts) => `Fausse alerte : ${pts}`, // AJOUT
+    manquee: 'Faille manquée', // AJOUT
+    puces: { trouvee: 'Faille trouvée', fausse: 'Fausse alerte', manquee: 'Faille manquée' }, // AJOUT
+    tenait: (n) => `La réponse ${n} tenait.`, // AJOUT
+    sansFaille: (pts) => `Aucune faille cette fois : bon feu vert, +${pts}.`, // AJOUT
+    validerAvecFaille: (pts) => `Feu vert donné malgré une faille : ${pts}.`, // AJOUT
+    poser: (n) => (n > 1 ? 'Posez-lui ces questions à voix haute :' : 'Posez-lui cette question à voix haute :'), // AJOUT
+    reponse: (n) => `Réponse ${n}`, // AJOUT (lecteur d'écran)
+    dejaSouleve: 'Déjà soulevé', // AJOUT
+    deuxMains: "L'apprenant voit vos signalements et la question à lui poser sur son appareil.", // AJOUT (deux appareils)
+    continuerValide: 'Continuer : feu vert donné', // AJOUT
+    continuerRenvoi: "C'est posé : l'apprenant reprend la main", // AJOUT
     solution: 'Donner la solution (coûte 20 points)', // maquette
     solutionDonnee: (titre) => `Nadia vous souffle la meilleure expérience pour cet obstacle : « ${titre} ».`, // AJOUT
     score: 'Score de coach', // maquette
   },
-  /** Les 5 questions du Kata de coaching, avec ce que l'apprenant montre et les repères pour juger. */
+  /**
+   * Les failles que le coach peut trouver (section 23.6). AJOUT
+   * Elles viennent toujours du jeu de l'apprenant, jamais du hasard : une partie sans faute n'en a aucune.
+   * pourquoi : ce qui cloche, affiché au verdict. relance : la question à poser à voix haute.
+   */
+  failles: {
+    obstacleNonVu: {
+      pourquoi: "Cet obstacle est apparu dans les chiffres, mais personne n'est allé voir sur le terrain ce qui le cause.",
+      relance: '« Qu\'avez-vous observé vous-même ? »',
+    },
+    plusieurs: {
+      pourquoi: 'Plusieurs changements à la fois : impossible de savoir lequel aura joué.',
+      relance: '« Si ça marche, saurez-vous ce qui a marché ? »',
+    },
+    piege: {
+      pourquoi: 'Une solution séduisante (achat coûteux, consigne, pression sur l\'équipe) dont le lien avec la cause n\'est pas démontré.',
+      relance: '« Qu\'est-ce qui vous fait penser que ça marchera ? »',
+    },
+    optimiste: {
+      pourquoi: "Gagner autant en une seule semaine serait exceptionnel : aucune expérience du jeu n'en fait autant.",
+      relance: '« Ce chiffre, d\'où vient-il ? »',
+    },
+    leconFausse: {
+      pourquoi: 'La leçon tirée du cycle précédent ne colle pas à ce que la mesure a montré.',
+      relance: '« Qu\'est-ce que la mesure vous permet vraiment de conclure ? »',
+    },
+  },
+  /** Relance envoyée quand le coach n'a signalé que des réponses qui tenaient. AJOUT */
+  relanceParDefaut: '« Comment le savez-vous ? »',
+  /**
+   * Les 5 questions du Kata de coaching, avec le repère affiché sous la réponse de l'apprenant (section 23.6).
+   * MODIFIÉ : un seul repère par question, qui dit quoi vérifier.
+   */
   questions: [
-    { texte: 'Quelle est la condition cible ?', reperes: ['Il la connaît sans regarder ?'] },
+    { texte: 'Quelle est la condition cible ?', repere: 'Chiffrée et datée ? Alors rien à redire.' },
     {
       texte: 'Quelle est la situation actuelle ?',
       texteApresCycle1: "Qu'aviez-vous prévu, que s'est-il passé, qu'avez-vous appris ?",
-      reperes: ['Il compare la prédiction et le réel ?'],
+      repere: 'Des chiffres mesurés, pas une impression ?',
+      repereApresCycle1: "La leçon colle-t-elle aux chiffres ? Pas mieux qu'avant : on ne garde pas.",
     },
-    { texte: 'Quels obstacles ? Lequel traitez-vous ?', reperes: ['Un seul obstacle ?', 'Vu sur le terrain ?'] },
-    { texte: "Quelle est votre prochaine étape ? Qu'en attendez-vous ?", reperes: ['La carte traite cet obstacle ?', 'La prédiction est-elle justifiée ?'] },
-    { texte: 'Quand pourrons-nous voir ce que nous avons appris ?', reperes: ['Il sait quand et comment on mesurera ?'], reponse: 'À la fin de la semaine simulée.' },
+    { texte: 'Quels obstacles ? Lequel traitez-vous ?', repere: "Un seul obstacle, vu sur le terrain plutôt que deviné ?" },
+    { texte: "Quelle est votre prochaine étape ? Qu'en attendez-vous ?", repere: 'Une carte qui agit sur la cause ? Un gain réaliste pour une seule semaine ?' },
+    { texte: 'Quand pourrons-nous voir ce que nous avons appris ?', repere: 'Il sait quand on mesurera ?', reponse: 'À la fin de la semaine simulée.' },
   ],
+  /** Les réponses de l'apprenant, écrites par le jeu à partir de sa partie (section 23.6). */
   reponses: {
     situation: (mediane, attente) => `Temps de passage médian : ${mediane}. L'attente la plus longue : ${attente}.`, // AJOUT
-    retour: (prevu, reel, appris) => `Prévu : ${prevu}. Réel : ${reel}.${appris ? ` Appris : « ${appris} »` : ''}`, // AJOUT
+    retour: (avant, prevu, reel) => `Avant : ${avant}. Prévu : ${prevu}. Réel : ${reel}.`, // AJOUT
+    lecon: (texte) => `J'en retiens : « ${texte} »`, // AJOUT
+    perturbee: 'La semaine a été perturbée par un événement.', // AJOUT
+    debordement: 'Le tri a débordé.', // AJOUT
     retourArriere: 'Nous sommes revenus en arrière.', // AJOUT
-    obstacleTerrain: 'vu sur le terrain', // AJOUT
-    obstacleAuto: 'apparu en cours de route', // AJOUT
-    etape: (carte, prediction) => `${carte}. Je prédis ${prediction}.`, // maquette
-    plusieurs: 'Plusieurs obstacles à la fois.', // AJOUT
+    obstacleTerrain: (postit) => `${postit} Je l'ai vu sur le terrain.`, // AJOUT
+    obstacleNonVu: (postit) => `${postit} Je ne suis pas allé voir : il est apparu dans les chiffres.`, // AJOUT
+    obstacleEmergent: (postit) => `${postit} Il est apparu avec notre dernier changement.`, // AJOUT
+    obstacleCrise: (postit) => `${postit} Tout le service le voit.`, // AJOUT
+    etape: (carte, prediction, ecart) => `${carte}. Je prédis ${prediction} (${ecart}).`, // maquette, écart AJOUT
+    plusieurs: 'Plusieurs à la fois : je change tout d\'un coup.', // AJOUT
   },
   relances: [
     '« Comment le savez-vous ? »',
@@ -970,7 +1089,7 @@ export const ACTE4 = {
     '« Est-ce que ça rapproche de la condition cible ? »',
     '« Qui sur le terrain pourrait avoir une idée là-dessus ? »',
   ],
-  renvoi: 'Votre coach vous renvoie avec une question :', // AJOUT
+  renvoi: 'Votre coach vous renvoie. Répondez-lui à voix haute, puis modifiez votre expérience si besoin :', // MODIFIÉ (section 23.6)
   simulation: {
     titre: 'La semaine simulée', // AJOUT
     chapo: 'Une journée type de la semaine, en accéléré. Les patients circulent, les files grossissent ou se vident.', // AJOUT
@@ -1000,17 +1119,48 @@ export const ACTE4 = {
     moralReorganiser: 'tout réorganiser d\'un coup', // AJOUT
     moralArret: 'arrêt maladie', // AJOUT
   },
+  /**
+   * Conclusion tirée des données (cahier des charges, section 23.7). MODIFIÉ : les 3 conclusions à choisir
+   * (juste, généralisation, coupable) sont remplacées par deux questions dont la réponse change à chaque cycle.
+   */
   conclusion: {
     titre: "Ce que j'ai appris", // bible
-    consigne: 'Choisissez la bonne conclusion parmi 3.', // AJOUT
-    juste: 'Juste : vous tirez la leçon de l\'expérience, sans généraliser ni chercher de coupable.', // AJOUT
-    generalisation: "C'est une généralisation abusive.", // AJOUT
-    coupable: "C'est une recherche de coupable.", // AJOUT
-    laBonne: 'La bonne conclusion était :', // AJOUT
-    note: 'Une note libre pour votre storyboard (facultatif, +5 points)', // AJOUT
-    notePlaceholder: 'Ce que je retiens…', // AJOUT
     suivant: 'Passer au cycle suivant', // AJOUT
     terminer: "Terminer l'acte 4", // AJOUT
+    goulot: {
+      question: 'Où est le goulot maintenant ?', // AJOUT
+      consigne: "Touchez l'étape où les patients attendent le plus, après votre expérience.", // AJOUT
+      horsLit: "L'attente d'un lit dépend des étages, pas de l'équipe : elle n'est pas dans le tableau.", // AJOUT
+      colonnes: ['Étape', 'Avant', 'Après'], // AJOUT
+      deplace: (avant, apres) => `Le goulot s'est déplacé : il était à l'étape « ${avant} », il est maintenant à « ${apres} ». C'est là qu'il faudra regarder.`, // AJOUT
+      inchange: (etape) => `Le goulot n'a pas bougé : « ${etape} ». Il résiste encore.`, // AJOUT
+      faux: (etape) => `Pas tout à fait : regardez la colonne « Après ». La plus longue attente est « ${etape} ».`, // AJOUT
+      points: (n) => `+${n} points d'apprentissage.`, // AJOUT
+      note: (etape) => `Goulot : ${etape.toLowerCase()}.`, // AJOUT (storyboard, colonne « Appris »)
+    },
+    decision: {
+      question: 'Garder, ajuster ou abandonner ?', // AJOUT
+      consigne: 'Que faites-vous de cette expérience ?', // AJOUT
+      options: {
+        garder: { titre: 'Garder', aide: 'Le changement aide : on le garde.' },
+        ajuster: { titre: 'Ajuster', aide: "L'idée tient, mais il faut la corriger." },
+        abandonner: { titre: 'Abandonner', aide: "Cette piste n'agit pas sur le goulot : on la laisse." },
+      }, // AJOUT
+      /** Ce que l'apprenant en retient, repris au coaching du cycle suivant (réponse 2). */
+      retenu: { garder: 'On garde ce changement.', ajuster: "On l'ajuste.", abandonner: 'On abandonne cette piste.' }, // AJOUT
+      bien: 'Bonne décision.', // AJOUT
+      pasCa: 'Pas tout à fait.', // AJOUT
+    },
+    /** Pourquoi, selon le type de résultat. Les décisions justes sont dans selecteurs.js (decisionsJustes). */
+    explications: {
+      conforme: 'Notre hypothèse semble juste : on garde ce changement et on regarde le prochain obstacle.',
+      moinsBien: "L'effet existe mais il est plus faible que prévu : on le garde (ou on l'ajuste) et on va voir ce qui limite le gain.",
+      effetSecondaire: "Le gain est réel, mais le tri déborde : il faut ajuster avant d'aller plus loin.",
+      aucun: "Ce n'était pas le vrai goulot : cette piste n'agit pas, on la laisse. Il aurait fallu le vérifier sur le terrain avant d'investir.",
+      pire: "Notre changement a eu l'effet inverse : on l'abandonne, on revient en arrière et on cherche à comprendre pourquoi.",
+      horsPerimetre: "Cet obstacle dépend d'autres services : on garde ce qui aide, et on remonte nos mesures à la direction.",
+      perturbee: "La semaine a été perturbée : ce seul chiffre ne permet pas de juger. On garde l'expérience et on mesure une semaine de plus.",
+    }, // AJOUT (reprend les conclusions justes de la bible, section 8)
   },
   retour: {
     bouton: 'Revenir à la situation précédente',
@@ -1055,48 +1205,9 @@ export const REACTIONS = {
   ],
 };
 
-/** Conclusions : la juste, la généralisation abusive et la recherche de coupable, par type de résultat. */
-export const CONCLUSIONS = {
-  conforme: {
-    juste: 'Notre hypothèse semble juste : on garde ce changement et on regarde le prochain obstacle.',
-    generalisation: 'Ça marche : on l\'applique partout dans l\'hôpital dès demain.',
-    coupable: 'Si ça avait raté, c\'est que l\'équipe n\'aurait pas joué le jeu.',
-  },
-  moinsBien: {
-    juste: 'L\'effet existe mais il est plus faible : quelque chose d\'autre limite le gain, il faut aller voir quoi.',
-    generalisation: 'L\'expérience a échoué, cette piste ne vaut rien.',
-    coupable: 'Les mesures doivent être fausses.',
-  },
-  effetSecondaire: {
-    juste: 'Le goulot s\'est déplacé : c\'est notre prochain obstacle.',
-    generalisation: 'Tout changement crée des problèmes, mieux vaut ne rien toucher.',
-    coupable: 'Karim n\'est pas assez rapide au tri.',
-  },
-  aucun: {
-    juste: 'Ce n\'était pas le vrai goulot : il aurait fallu le vérifier sur le terrain avant d\'investir.',
-    generalisation: 'Il aurait fallu en acheter deux.',
-    coupable: 'C\'est la faute des patients qui viennent pour rien.',
-  },
-  pire: {
-    juste: 'Notre changement a eu l\'effet inverse : on revient en arrière et on cherche à comprendre pourquoi.',
-    generalisation: 'Les expériences, ça ne marche pas aux urgences.',
-    coupable: 'C\'est l\'équipe de nuit qui a tout fait rater.',
-  },
-  horsPerimetre: {
-    juste: 'Cet obstacle dépend d\'autres services : on le remonte à la direction avec nos mesures.',
-    generalisation: 'On ne peut rien faire, c\'est le système.',
-    coupable: 'C\'est la faute de la cardiologie.',
-  },
-  /** AJOUT : semaine perturbée par un événement surprise (bible : « en tenir compte avant de conclure »). */
-  perturbee: {
-    juste: 'La semaine a été perturbée : ce seul chiffre ne permet pas de juger l\'expérience. On la garde et on mesure une semaine de plus.',
-    generalisation: 'Notre expérience ne marche pas : on l\'abandonne.',
-    coupable: 'C\'est la faute de l\'événement : en pleine crise, le Kata ne sert à rien.',
-  },
-};
-
 // ---------------------------------------------------------------------------
-// Événements surprise (bible, section 9). Déclenchés par l'animateur, ils durent un cycle.
+// Événements surprise (bible, section 9). Déclenchés par l'animateur ou tirés au sort au début des cycles 2 et 3
+// (section 23.4), ils durent un cycle.
 // ---------------------------------------------------------------------------
 
 export const EVENEMENTS_TEXTES = {
@@ -1151,6 +1262,7 @@ export const EVENEMENTS_TEXTES = {
 /** Écran d'un événement surprise sur les appareils des joueurs (AJOUT). */
 export const EVENEMENT_ECRAN = {
   surtitre: 'Événement surprise',
+  surtitreAuto: 'Événement surprise tiré au sort', // AJOUT (section 23.4)
   compris: 'Compris, on continue',
   continuer: 'Continuer',
   dureeUnCycle: 'Il pèse sur votre prochaine semaine simulée.',
@@ -1187,67 +1299,94 @@ export const ACTE5 = {
       { cle: 'Comment', texte: 'Des capteurs comptent chaque entrée et sortie de chambre, ainsi que chaque usage des distributeurs. Trois actions se succèdent ensuite pour faire progresser l\'hygiène. Le Kata est la troisième.' },
     ],
   },
-  commencer: 'Première question', // AJOUT
-  question: (k, n) => `Question ${k} sur ${n}`, // AJOUT
+  commencer: 'Premier extrait', // MODIFIÉ (section 23.8)
+  question: (k, n) => `Extrait ${k} sur ${n}`, // MODIFIÉ (section 23.8)
   /**
-   * Les 4 questions. Curseur : bornes, pas, valeur de départ et réponse ; les barres de comparaison
-   * montrent les repères, l'estimation et la réponse. Vrai ou faux : la bonne réponse.
+   * « Lire, puis répondre » (cahier des charges, section 23.8). MODIFIÉ : les estimations au hasard sont remplacées
+   * par un extrait de l'article (traduit et résumé, avec ses pages), puis une question sur ce qu'il permet de
+   * conclure. Les réponses s'ouvrent après un temps de lecture (VERROUS.delaisLecture.extrait).
+   * Chaque chiffre a été vérifié dans le PDF de Boyce et al. (2019), pages du journal (741 à 747).
+   * reponse : l'indice de la bonne option (sa place change d'une question à l'autre).
    */
   questions: [
     {
-      type: 'curseur', unite: '%', min: 0, max: 100, pas: 1, depart: 80, reponse: 28,
-      texte: 'Pendant des années, l\'hôpital a déclaré 80 à 95 % d\'hygiène des mains, d\'après des observations directes. Puis des capteurs ont compté chaque entrée et sortie de chambre. Quel taux ont-ils mesuré ?',
-      libelle: 'Taux mesuré par les capteurs', // AJOUT (libellé du curseur)
-      reperes: [{ texte: 'Déclaré par l\'hôpital', de: 80, a: 95 }],
-      libelleReponse: 'Mesuré par les capteurs',
-      revelation: '28 %. Moins d\'un geste sur trois.',
-      explication: 'Quand on se sait observé, on se lave mieux les mains : c\'est l\'effet Hawthorne, selon les auteurs. Comme à l\'acte 2, on ne connaît sa situation actuelle qu\'en allant la mesurer.',
+      type: 'choix',
+      extrait: {
+        pages: 'p. 741, 744 et 745',
+        texte: "Pendant des années, l'hôpital a déclaré 80 à 95 % d'hygiène des mains, d'après des observations directes. Puis des capteurs comptent chaque entrée et sortie de chambre : ils mesurent 28 % sur la période de départ, de juin 2014 à août 2015. Au même moment, les observations directes affichent toujours 77 à 90 %. Sur une unité, les observateurs comptaient 10 à 87 occasions de se laver les mains par trimestre ; les capteurs en enregistraient 468 452 en moyenne.",
+      },
+      texte: "Que permet de conclure l'écart entre les deux mesures ?",
+      options: [
+        "Les soignants se lavaient mieux les mains avant l'arrivée des capteurs.",
+        "L'observation directe surestimait le taux : on se lave mieux les mains quand on se sait observé, et quelques dizaines d'observations ne suffisent pas.",
+        "Les capteurs se trompent : mieux vaut s'en tenir à l'observation directe.",
+      ],
+      reponse: 1,
+      revelation: "L'observation surestimait. En réalité, moins d'un geste sur trois.",
+      explication: "Les auteurs y voient l'effet Hawthorne et des échantillons trop petits (p. 745). En septembre 2016, une observation discrète trouve d'ailleurs 38 % sur une unité, comme les capteurs au même moment (p. 743). Comme à l'acte 2 : la situation actuelle se mesure, elle ne se déclare pas.",
     },
     {
-      type: 'curseur', unite: 'mois', min: 1, max: 72, pas: 1, depart: 6, reponse: 48,
-      texte: 'Avec le Kata et deux autres actions, le taux moyen monte à 51,8 % sur la dernière période, soit +85 % par rapport au départ. Combien de temps a duré l\'étude, depuis les premiers capteurs ?',
-      libelle: 'Durée de l\'étude', // AJOUT (libellé du curseur)
-      reperes: [{ texte: 'Le défi de Sophie Delorme', de: 0, a: 6 }],
-      libelleReponse: 'Durée de l\'étude',
-      revelation: '4 ans, dont 16 mois de Kata. Sophie Delorme, elle, nous en donnait 6.',
-      explication: 'Les capteurs arrivent unité par unité, de juin 2014 à avril 2017, et le Kata ne commence qu\'en février 2017. Dans le jeu, 4 semaines passent en 9 minutes. Ici, le progrès s\'est compté en années.',
+      type: 'choix',
+      extrait: {
+        pages: 'p. 742 et 744',
+        texte: "Trois actions se succèdent : l'appropriation de la démarche par les équipes de terrain, avec un expert venu trois fois entre août 2015 et juin 2016 ; la visite d'un hôpital de Chicago en septembre 2016 ; puis le Kata, à partir de février 2017. Le taux moyen passe de 28 % au départ à 32,2 % après la première action, 40,6 % après la deuxième et 51,8 % après le Kata, soit +85 % depuis le départ. Entre-temps, les capteurs arrivent dans deux nouvelles unités, en décembre 2016 et en avril 2017.",
+      },
+      texte: 'Quelle part de la hausse revient au Kata ?',
+      options: [
+        'Aucune : le taux montait déjà avant le Kata.',
+        "Toute la hausse, de 28 % à 51,8 % : c'est le résultat final de l'étude.",
+        "On ne peut pas la chiffrer : les actions s'empilent, des unités s'ajoutent en route, et il n'y a pas de groupe témoin.",
+      ],
+      reponse: 2,
+      revelation: 'Impossible à chiffrer. Les auteurs le disent eux-mêmes.',
+      explication: "Limites citées par les auteurs : un plan quasi expérimental, des actions lancées les unes après les autres, aucun groupe témoin (p. 745-746). Les +85 % se comptent depuis le départ : juste avant le Kata, le taux était déjà de 40,6 %. C'est la carte « Tout réorganiser d'un coup » du jeu : si ça marche, on ne sait pas ce qui a marché.",
     },
     {
-      type: 'vraiFaux', reponse: 'faux',
-      texte: 'Comme dans le jeu, les coachs de l\'hôpital posaient aux soignants les 5 questions du Kata.',
-      revelation: 'Faux. L\'article ne parle ni des 5 questions, ni de condition cible, ni de storyboard.',
-      explication: 'Les cadres et la direction ont bien suivi une formation obligatoire. Mais sur le terrain, un « shérif de l\'hygiène » rappelait chaque jour de se laver les mains, et les soignants étaient « coachés » quand le taux baissait. Le mot Kata ne garantit pas la pratique.',
+      type: 'choix',
+      extrait: {
+        pages: 'p. 742',
+        texte: "Depuis l'arrivée des capteurs, les équipes se fixent des objectifs de taux et fêtent ceux qu'elles atteignent. Avec le Kata, l'hôpital forme ses cadres et sa direction, de façon obligatoire. Dans chaque unité, une personne par jour porte un badge de « shérif de l'hygiène » et rappelle aux autres de se laver les mains. Les taux sont annoncés à chaque relève, affichés en salle de pause et remontés à la direction. Les soignants sont « coachés » quand le taux baisse.",
+      },
+      texte: 'Par rapport au Kata du jeu, que manque-t-il dans ce récit ?',
+      options: [
+        "Le dialogue de coaching : l'article ne décrit pas les 5 questions, et presque pas les expériences. On voit surtout des rappels et des contrôles.",
+        'La mesure : les équipes ne voyaient pas leurs chiffres.',
+        "L'engagement de la direction.",
+      ],
+      reponse: 0,
+      revelation: 'Le coaching. Le mot Kata est là, mais la pratique décrite ressemble surtout à des rappels.',
+      explication: "L'article définit le Kata comme des expériences menées par le terrain, cycle après cycle (p. 742). Mais il ne décrit qu'un effort au moment de distribuer les plateaux repas, et des rappels quotidiens. Des objectifs, des chiffres partagés, une direction impliquée : tout cela est bien là. Le mot Kata ne garantit pas la pratique : pour juger une méthode, regardez ce qui est fait.",
     },
     {
-      type: 'vraiFaux', reponse: 'faux',
-      texte: 'La hausse de 85 % est due au Kata.',
-      revelation: 'Faux. Trois actions se sont succédé, sans groupe témoin : impossible de dire quelle part revient au Kata.',
-      explication: 'Les auteurs citent eux-mêmes cette limite : un plan quasi expérimental, où les actions s\'empilent, sans groupe témoin. Et les 85 % se comptent depuis le départ : juste avant le Kata, le taux était déjà de 40,6 %.',
+      type: 'choix',
+      extrait: {
+        pages: 'p. 743, 745 et 746',
+        texte: "Après les trois actions, les infections hors C. difficile baissent de 56 % (p = 0,084) et les infections à C. difficile augmentent de 60 % (p = 0,053). Dans cette étude, un résultat n'est significatif que si p est inférieur à 0,015. Les auteurs ajoutent que les infections étaient trop rares au départ pour démontrer une baisse. L'étude est financée en partie par le fabricant des capteurs : deux des six auteurs y sont salariés, deux autres en sont consultants.",
+      },
+      texte: 'Que peut-on dire du bénéfice pour les patients ?',
+      options: [
+        'Le Kata a divisé les infections par deux.',
+        "Rien de sûr : aucune des deux variations n'est significative.",
+        'Les capteurs ont fait augmenter les infections.',
+      ],
+      reponse: 1,
+      revelation: "Rien de sûr. L'hygiène progresse, mais le bénéfice pour les patients reste à prouver.",
+      explication: "Une baisse de 56 % impressionne, mais avec si peu d'infections, le hasard ne peut pas être écarté (p. 745). Et quand le financeur vend l'outil étudié, la prudence s'impose. C'est la question du coach à l'acte 4 : « Qu'est-ce que la mesure vous permet vraiment de conclure ? »",
     },
   ],
-  consigne: { curseur: 'Estimez avec le curseur, puis validez.', vraiFaux: 'Vrai ou faux ?' }, // AJOUT
-  curseur: {
-    moins: 'Diminuer', // AJOUT
-    plus: 'Augmenter', // AJOUT
-    valider: 'Valider mon estimation', // AJOUT
-    duree: (mois) => { // AJOUT : « 30 mois, soit 2 ans et 6 mois »
-      const ans = Math.floor(mois / 12);
-      const reste = mois % 12;
-      if (!ans) return '';
-      const partAns = `${ans} an${ans > 1 ? 's' : ''}`;
-      return `soit ${partAns}${reste ? ` et ${reste} mois` : ''}`;
-    },
+  /** AJOUT (section 23.8) */
+  extrait: {
+    titre: "Extrait de l'article", // AJOUT
+    source: (pages) => `Boyce et al. (2019), ${pages}. Traduit et résumé.`, // AJOUT
+    lire: "Lisez l'extrait : les réponses s'ouvrent dans quelques secondes.", // AJOUT
   },
-  vraiFaux: { vrai: 'Vrai', faux: 'Faux' }, // AJOUT
-  comparaison: { estimation: 'Votre estimation' }, // AJOUT
+  consigne: { choix: 'Choisissez la conclusion la plus solide.' }, // MODIFIÉ (section 23.8)
   points: {
     gagnes: (pts) => `+${pts} points d'apprentissage.`, // AJOUT
-    estimationJuste: 'Vous êtes à moins de 20 % du vrai chiffre.', // AJOUT
-    estimationLoin: (de, a) => `Pas de point : il fallait viser entre ${de} et ${a}.`, // AJOUT
-    vraiFauxJuste: 'Bonne réponse.', // AJOUT
-    vraiFauxFaux: (reponse) => `Pas de point : la bonne réponse était « ${reponse} ».`, // AJOUT
+    juste: 'Bonne réponse.', // AJOUT
+    faux: 'Pas de point : la réponse la plus solide est en vert.', // AJOUT (section 23.8)
   },
-  suivante: 'Question suivante', // AJOUT
+  suivante: 'Extrait suivant', // MODIFIÉ (section 23.8)
   versRetenir: 'Ce qu\'on en retient', // AJOUT
   retenir: {
     titre: 'À retenir',
@@ -1297,10 +1436,14 @@ export const BAREME = {
     { ecartMax: 20, points: 20 },
     { ecartMax: 40, points: 10 },
   ],
-  conclusionJuste: 20,
-  noteLibre: 5,
+  /** Conclusion d'un cycle (section 23.7) : goulot bien lu, puis bonne décision. MODIFIÉ : 20 points pour la juste. */
+  conclusion: { goulot: 10, decision: 10 },
   /** Score de coach. */
-  coach: { renvoiJustifie: 15, validerErreur: -10, validerCorrect: 5, solution: -20 },
+  coach: {
+    renvoiJustifie: 15, validerErreur: -10, validerCorrect: 5, solution: -20,
+    // AJOUT (section 23.6) : « Trouvez la faille », par faille trouvée et par réponse signalée à tort
+    failleTrouvee: 15, fausseAlerte: -5,
+  },
   retourArriere: 10,
   remonterDirection: 20,
   /**
@@ -1308,16 +1451,20 @@ export const BAREME = {
    * de référence (6 tris justes, 5 critères, 4 cycles sans piège, 6 validations justes du coach et
    * 1 renvoi justifié = 120 points), puis plafonnés à 100.
    */
-  rigueur: { triJuste: 5, critereCible: 5, cycleSansPiege: 5, reference: 120 },
+  // MODIFIÉ (section 23.10) : référence portée de 120 à 140 avec les défis éclair (8 × 5 points au plus)
+  rigueur: { triJuste: 5, critereCible: 5, cycleSansPiege: 5, reference: 140 },
   /**
    * AJOUT : score « Résultat ». 75 % pour le gain des cycles 1 à 3 rapporté au gain possible de la variante,
    * 25 % pour la part de la hausse due à la crise des lits que le cycle 4 a compensée.
    */
   resultat: { partCycles: 0.75, partCrise: 0.25 },
-  /** Acte 5 (bible, section 10) : points par réponse juste ou par estimation à moins de 20 % du vrai chiffre. */
-  casReel: { points: 10, tolerance: 0.2 },
-  /** AJOUT : maximum d'apprentissage : 4 cycles × 55 points, plus l'acte 5 (4 questions × 10 points). */
-  apprentissageMax: 260,
+  /** AJOUT (section 23.10) : points de rigueur par défi éclair réussi, et nombre de défis pour le badge « Éclair ». */
+  defiEclair: 5,
+  badgeEclair: 5,
+  /** Acte 5 (bible, section 10) : points par bonne réponse. MODIFIÉ (section 23.8) : plus d'estimation au curseur. */
+  casReel: { points: 10 },
+  /** AJOUT : maximum d'apprentissage : 4 cycles × 50 points, plus l'acte 5 (4 questions × 10 points). */
+  apprentissageMax: 240,
   /** Poids des 3 axes dans le score total (bible, à calibrer). */
   poids: { resultat: 0.35, apprentissage: 0.35, rigueur: 0.3 },
   /** Points de rigueur d'une bonne décision lors d'un événement (bible, section 9 ; journaliste : AJOUT). */
@@ -1350,8 +1497,8 @@ export const BILAN = {
   total: 'Score total', // AJOUT
   axes: {
     resultat: { titre: 'Résultat', detail: 'Progression du temps de passage, rapportée à l\'amélioration possible de votre service, et crise des lits compensée' },
-    apprentissage: { titre: 'Apprentissage', detail: 'Justesse des prédictions, conclusions justes, notes libres, acte 5' },
-    rigueur: { titre: 'Rigueur', detail: 'Tri fait/opinion, condition cible, un obstacle à la fois, pièges évités, score de coach, retours en arrière' },
+    apprentissage: { titre: 'Apprentissage', detail: 'Justesse des prédictions, conclusions justes, acte 5' },
+    rigueur: { titre: 'Rigueur', detail: 'Tri fait/opinion, condition cible, un obstacle à la fois, pièges évités, score de coach, retours en arrière, défis éclair' },
   },
   badges: {
     titre: 'Badges', // AJOUT
@@ -1361,11 +1508,12 @@ export const BILAN = {
       { id: 'unObstacle', titre: 'Un obstacle à la fois', condition: 'Jamais utilisé « Tout réorganiser d\'un coup »' },
       { id: 'predicteur', titre: 'Bon prédicteur', condition: 'Écart moyen des prédictions ≤ 15 min' },
       { id: 'coachPatient', titre: 'Coach patient', condition: '« Donner la solution » jamais utilisé, par aucun des deux coachs' },
-      { id: 'coachExigeant', titre: 'Coach exigeant', condition: 'Au moins 2 renvois justifiés avec une question' },
+      { id: 'coachExigeant', titre: 'Coach exigeant', condition: 'Au moins 2 failles trouvées ou renvois justifiés' }, // MODIFIÉ (section 23.6)
       { id: 'ecoute', titre: 'À l\'écoute du terrain', condition: 'Au moins 2 idées du terrain utilisées' },
       { id: 'econome', titre: 'Économe', condition: 'Condition cible atteinte avec moins de 30 % du budget' },
       { id: 'sangFroid', titre: 'Sang-froid', condition: 'Bonne décision lors d\'un événement surprise' },
       { id: 'cible', titre: 'Cible atteinte', condition: 'La condition cible de l\'acte 3 est atteinte' },
+      { id: 'eclair', titre: 'Éclair', condition: 'Au moins 5 défis éclair réussis sur 8' }, // AJOUT (section 23.10)
     ],
   },
   profils: {
@@ -1432,4 +1580,75 @@ export const INTERFACE = {
   planResultat: 'Plan du service : les postes concernés par les effets révélés sont numérotés.',
   planSimulation: 'Plan du service pendant la journée simulée : les patients occupent les salles.',
   progression: (acte, titre) => `Acte ${acte} sur 5 : ${titre}`,
+  lisezDabord: 'Prenez le temps de lire : le bouton se débloque dans quelques secondes.', // AJOUT (section 23.3)
+};
+
+/**
+ * Actions verrouillées et temps minimum (cahier des charges, section 23.3). AJOUT
+ * Chaque raison dit ce qui manque, pas seulement que c'est impossible.
+ */
+export const VERROUS = {
+  blocsIncomplets: 'Choisissez un bloc dans chaque colonne.',
+  cibleIncoherente: 'Cette valeur ne correspond pas à cet indicateur.',
+  postesMinimum: (vus, min) => `Visitez au moins ${min} postes avant de conclure (${vus} sur ${min}).`,
+  prediction: 'Faites votre prédiction : déplacez le curseur.',
+  carte: 'Choisissez d\'abord une expérience.',
+  conclusion: 'Répondez d\'abord aux deux questions.',
+  partenaire: 'Attendez que votre partenaire rejoigne le binôme.',
+  /** Temps de lecture (ms) avant que le bouton s'ouvre : résultat d'un cycle, extrait de l'acte 5, verdict du coach, relances. */
+  delaisLecture: { resultat: 6000, extrait: 10000, coach: 6000, relance: 4000 },
+  /** Acte 2 : nombre de postes à visiter avant de pouvoir finir la visite (ou plus aucun jeton). */
+  postesMin: 3,
+};
+
+/**
+ * Pinpon, la petite ambulance mascotte (cahier des charges, section 23.9). AJOUT
+ * Elle commente sans juger. Ses répliques sont courtes et ne portent jamais une information indispensable : celle-ci
+ * est toujours écrite dans l'écran.
+ */
+export const MASCOTTE = {
+  nom: 'Pinpon',
+  repliques: {
+    neutre: ['On avance, pas à pas.', 'Un petit pas, puis on regarde.'],
+    joie: ['Bien joué !', 'Ça, c\'est du Kata !', 'Pin-pon ! Bravo !'],
+    fete: ['Défi relevé !', 'Pin-pon, pin-pon ! Quelle équipe !'],
+    inquiet: ['Aïe… On regarde pourquoi ?', 'Pas grave : un écart, ça s\'apprend.'],
+    surprise: ['Oh ! Du nouveau aux urgences.', 'Tiens, ça bouge !'],
+    refus: ['Pas encore : lisez ce qui manque.', 'Une étape avant celle-là.'],
+    sommeil: ['Je recharge ma batterie en attendant.'],
+  },
+  /** Écran de fin, à côté du score. */
+  fin: 'Belle tournée ! Gardez la routine : une prédiction, un essai, un écart qui fait apprendre.',
+  /** Écran d'attente : une astuce tirée au hasard, pendant que le partenaire joue ou que la salle attend. */
+  astuces: [
+    'Le Kata, c\'est une routine : on la répète jusqu\'à ce qu\'elle devienne un réflexe.',
+    'Une prédiction ratée n\'est pas un échec : c\'est l\'écart qui fait apprendre.',
+    'Un seul changement à la fois, sinon on ne sait plus ce qui a marché.',
+    'Le coach ne donne pas la solution : il fait réfléchir.',
+    'On n\'attaque qu\'un obstacle à la fois, celui qui bloque le plus.',
+    'Aller voir sur le terrain vaut mieux que deviner depuis un bureau.',
+  ],
+};
+
+/**
+ * Défis éclair (cahier des charges, section 23.10). AJOUT
+ * Un petit défi par acte et par cycle de l'acte 4, affiché sous la barre des actes. Réussi : +5 points de rigueur,
+ * confettis et Pinpon en fête. Jugé d'après la partie (selecteurs.js, defisEclair) : rien à cocher.
+ */
+export const DEFIS_ECLAIR = {
+  titre: 'Défi éclair',
+  points: (n) => `+${n} pts`,
+  reussi: 'Défi éclair réussi !',
+  rate: 'Défi éclair manqué',
+  bilan: (n, total) => `Défis éclair : ${n} sur ${total}`,
+  liste: {
+    defi: 'Trouvez le bon défi du premier coup.',
+    tri: 'Classez vos 3 premières cartes sans erreur.',
+    cible: 'Une condition cible qui coche les 5 critères.',
+    cycle1: 'Prédiction à 15 min près.',
+    cycle2: 'Coaching sans faute : aucune faille manquée, aucune fausse alerte.',
+    cycle3: 'Prédiction à 10 min près.',
+    cycle4: 'Le bon goulot et la bonne décision.',
+    casReel: 'Au moins 3 bonnes réponses sur 4.',
+  },
 };
