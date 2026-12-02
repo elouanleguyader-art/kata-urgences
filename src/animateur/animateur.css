@@ -1,0 +1,164 @@
+/* ============ Kata Urgences : écran animateur (projeté) ============
+   Mise en page de la maquette validée (maquette/index.html, « L'écran projeté »), en 1280 × 720.
+   La toile garde cette taille et se met à l'échelle de l'écran (src/animateur/app.js). */
+
+body.corps-animateur { margin: 0; min-height: 100vh; overflow: hidden; background: var(--encre); }
+.scene { position: fixed; inset: 0; }
+.toile-animateur {
+  position: absolute; width: 1280px; height: 720px; overflow: hidden; transform-origin: 0 0;
+  background: #EEF3EF; color: var(--encre); font-size: 17px;
+}
+
+/* ---------- Grille générale ---------- */
+.proj { width: 100%; height: 100%; padding: 22px 28px 24px; display: grid; grid-template-columns: 1fr 370px; grid-template-rows: auto minmax(0, 1fr); gap: 16px 20px; }
+.proj-haut { grid-column: 1 / -1; display: flex; align-items: center; gap: 28px; }
+.proj-titre { display: flex; align-items: center; gap: 16px; }
+.proj-titre .signe-h { width: 58px; height: 58px; font-size: 42px; }
+.proj-titre p { font: 600 18px/1.2 var(--f-signal); color: var(--encre-2); }
+.proj-titre h1 { font: 700 38px/1 var(--f-signal); white-space: nowrap; }
+.proj-titre h1:focus { outline: none; }
+.proj .rail { --cols: 7; flex: 1; margin: 0; --role: var(--ligne-bleue); --role-pale: #D6E4FA; }
+.proj .rail li { font-size: 15px; padding-top: 28px; }
+.proj .rail::before, .proj .rail::after { top: 8px; height: 8px; }
+.proj .rail li::before { width: 22px; height: 22px; margin-left: -11px; top: 1px; }
+.chrono-grand { flex: none; min-width: 150px; padding: 10px 18px; border-radius: 10px; background: var(--encre); color: #fff; text-align: right; }
+.chrono-grand span { display: block; font: 600 14px/1.1 var(--f-signal); opacity: .85; }
+.chrono-grand strong { font: 700 40px/1 var(--f-signal); letter-spacing: .02em; font-variant-numeric: tabular-nums; }
+.chrono-grand.depasse strong { color: var(--postit); }
+
+.proj-gauche { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 14px; min-height: 0; }
+.cote { display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow: hidden; }
+
+/* ---------- Défi collectif : la ligne au sol ---------- */
+.collectif { padding: 14px 22px 16px; border-radius: 16px; background: var(--mur); box-shadow: 0 2px 0 var(--trait); }
+.collectif.reussi { box-shadow: 0 0 0 4px var(--postit), 0 2px 0 var(--trait); }
+.collectif-tete { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+.collectif h2 { font: 700 24px/1.1 var(--f-signal); }
+.collectif h2 small { display: block; font: 600 16px/1.2 var(--f-signal); color: var(--encre-2); }
+.collectif .total { flex: none; font: 700 50px/1 var(--f-signal); }
+.collectif .total span { font-size: 22px; color: var(--encre-2); }
+.ligne-sol { position: relative; height: 22px; margin: 14px 6px 24px; border-radius: 11px; background: var(--lino-2); }
+.ligne-sol .rempli { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 11px; background: var(--ligne-bleue); transition: width .8s ease-out; }
+.ligne-sol .patient-marche { position: absolute; top: 50%; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%; background: #fff; border: 4px solid var(--ligne-bleue); transition: left .8s ease-out; }
+.ligne-sol .drapeau { position: absolute; right: -8px; top: -18px; width: 26px; height: 46px; }
+.graduations { position: absolute; left: 0; right: 0; top: 32px; display: flex; justify-content: space-between; font: 600 14px/1 var(--f-signal); color: var(--encre-2); }
+.collectif-reussi { display: flex; align-items: center; gap: 8px; font: 700 20px/1.1 var(--f-signal); color: var(--vert-fonce); }
+.collectif-reussi .ico { width: 24px; height: 24px; }
+.collectif.rejoindre h2 small { margin-top: 2px; }
+.adresse-grande { margin-top: 8px; font: 700 50px/1.1 var(--f-signal); color: var(--ligne-bleue); overflow-wrap: anywhere; }
+
+/* QR code de l'adresse (connexion) : sa marge blanche fait partie du code, ne pas la rogner */
+.scanner { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; text-align: center; }
+.scanner h2 { align-self: stretch; text-align: left; }
+.scanner .qr { flex: 1; min-height: 0; width: 100%; max-width: 330px; }
+.scanner .note { margin-top: 6px; color: var(--encre-2); line-height: 1.3; }
+
+/* ---------- Une carte par binôme ---------- */
+.binomes { display: grid; grid-template-columns: repeat(var(--colonnes, 4), minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: 12px; min-height: 0; }
+.binomes.vide { display: grid; grid-template-columns: 1fr; place-items: center; padding: 24px; border: 2px dashed var(--trait); border-radius: 14px; font-size: 21px; line-height: 1.35; color: var(--encre-2); text-align: center; }
+.b { min-width: 0; padding: 12px 14px; border-radius: 14px; background: var(--mur); border: 1.5px solid var(--trait); display: grid; gap: 6px; align-content: space-between; }
+.b h2 { font: 700 20px/1.1 var(--f-signal); }
+.b.alerte { border: 2.5px solid var(--urgence); }
+.etat { justify-self: start; display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px 4px 8px; border-radius: 999px; font: 700 15.5px/1.1 var(--f-signal); }
+.etat .ico { width: 17px; height: 17px; }
+.etat-coach { background: var(--coach-pale); color: var(--coach-fonce); }
+.etat-sim { background: var(--blouse-pale); color: var(--blouse-fonce); }
+.etat-bloque { background: var(--urgence-pale); color: var(--urgence); }
+.etat-ok { background: var(--vert-pale); color: var(--vert-fonce); }
+.etat-neutre { background: var(--lino); color: var(--encre-2); }
+.etat-evt { background: var(--urgence); color: #fff; }
+.b-ind { display: flex; align-items: baseline; gap: 6px; font-size: 14px; color: var(--encre-2); }
+.b-ind strong { font: 700 36px/1 var(--f-signal); color: var(--encre); }
+.b-ind.b-vide { font: 700 36px/1 var(--f-signal); color: var(--trait); }
+.b-pied { display: flex; align-items: center; gap: 12px; font-size: 14px; color: var(--encre-2); }
+.b-pied .jauge .ico { width: 15px; height: 15px; }
+
+/* ---------- Colonne de droite ---------- */
+.panneau { padding: 12px 16px; border-radius: 16px; background: var(--mur); box-shadow: 0 2px 0 var(--trait); }
+.panneau h2 { font: 700 21px/1.1 var(--f-signal); margin-bottom: 8px; }
+.pilotage-etat { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font: 600 17px/1.2 var(--f-signal); color: var(--encre-2); }
+.pilotage-etat .ico { width: 20px; height: 20px; }
+.btn-lancer {
+  display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 52px; padding: 10px 14px;
+  border: 0; border-radius: 12px; background: var(--ligne-bleue); color: #fff; font: 700 19px/1.15 var(--f-signal); text-align: left; cursor: pointer;
+}
+.btn-lancer .ico { width: 20px; height: 20px; flex: none; fill: currentColor; }
+.btn-lancer + .btn-lancer { margin-top: 8px; }
+.btn-lancer:hover { background: #2559AD; }
+.pilotage-bas { display: flex; gap: 8px; margin-top: 8px; }
+.btn-petit { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 5px 10px; border: 1.5px solid var(--trait); border-radius: 10px; background: #fff; color: var(--encre-2); font: 600 14.5px/1.1 var(--f-signal); cursor: pointer; }
+.btn-petit .ico { width: 17px; height: 17px; }
+.btn-petit:hover { border-color: var(--encre-2); }
+
+.evts { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+.evt { display: grid; grid-template-columns: 18px 1fr; align-items: center; gap: 2px 6px; padding: 6px 8px; border-radius: 12px; border: 2px solid var(--urgence); background: #fff; color: var(--encre); text-align: left; cursor: pointer; }
+.evt .ico { width: 18px; height: 18px; color: var(--urgence); }
+.evt strong { font: 700 15.5px/1.1 var(--f-signal); white-space: nowrap; }
+.evt small { grid-column: 1 / -1; font-size: 12.5px; line-height: 1.2; color: var(--encre-2); }
+.evt:hover:not(:disabled) { background: var(--urgence-pale); }
+.evt:disabled { cursor: not-allowed; opacity: .45; border-color: var(--trait); }
+.evt.fait { opacity: 1; border-color: var(--ligne-verte); background: var(--vert-pale); }
+.evt.fait .ico { color: var(--vert-fonce); }
+
+.stats { list-style: none; padding: 0; display: grid; gap: 11px; }
+.stats li { font-size: 14.5px; line-height: 1.3; }
+.stats .barre-stat { height: 8px; margin-top: 5px; border-radius: 4px; background: var(--lino-2); overflow: hidden; }
+.stats .barre-stat span { display: block; height: 100%; border-radius: 4px; background: var(--encre); }
+.panneau .note { font-size: 14.5px; }
+
+.podium { list-style: none; padding: 0; display: grid; gap: 8px; }
+.podium li { display: grid; grid-template-columns: 30px 1fr auto; align-items: center; gap: 10px; font: 700 18px/1.1 var(--f-signal); }
+.podium .rang { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--lino-2); font-size: 16px; }
+.podium li:first-child .rang { background: var(--postit); }
+.podium .pts { font-size: 17px; color: var(--encre-2); }
+.classement-complet { flex: 1; min-height: 0; overflow: auto; }
+
+/* ---------- Accueil (pas de session ouverte) ---------- */
+.proj-accueil { height: 100%; display: flex; flex-direction: column; justify-content: center; gap: 22px; padding: 50px 200px; }
+.proj-accueil .plaque h1 { font: 700 54px/1 var(--f-signal); }
+.proj-accueil .plaque h1:focus { outline: none; }
+.consignes { display: grid; gap: 8px; padding-left: 30px; font-size: 22px; line-height: 1.35; }
+.adresse { display: grid; gap: 4px; padding: 16px 20px; border-radius: 14px; background: var(--encre); color: #fff; }
+.adresse small { font: 600 16px/1.2 var(--f-signal); opacity: .85; }
+.adresse strong { font: 700 42px/1.1 var(--f-signal); overflow-wrap: anywhere; }
+.proj-accueil .btn-lancer { width: auto; align-self: flex-start; padding: 14px 26px; font-size: 24px; }
+a.btn-lancer { text-decoration: none; } /* « Réessayer » quand la connexion au jeu en ligne échoue */
+.proj-accueil .message { font-size: 20px; }
+
+/* ---------- Bilan : podium et débat ---------- */
+.bilan-gauche { grid-template-rows: minmax(0, 1fr) auto; }
+.podium-grand { min-height: 0; padding: 10px 40px 0; border-radius: 16px; background: var(--mur); box-shadow: 0 2px 0 var(--trait); overflow: hidden; }
+.podium-grand ol { height: 100%; list-style: none; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); align-items: end; gap: 18px; }
+.marche { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; animation: monter-podium .9s calc((2 - var(--rang)) * .45s) ease-out both; }
+.marche-nom { font: 700 25px/1.1 var(--f-signal); }
+.marche-pts { font: 600 19px/1 var(--f-signal); color: var(--encre-2); }
+.marche-socle { width: 100%; display: grid; place-items: center; border-radius: 12px 12px 0 0; background: var(--ligne-bleue); color: #fff; font: 700 54px/1 var(--f-signal); }
+.marche-1 .marche-socle { height: 230px; background: var(--postit); color: var(--encre); }
+.marche-2 .marche-socle { height: 170px; }
+.marche-3 .marche-socle { height: 120px; }
+@keyframes monter-podium { from { opacity: 0; transform: translateY(60px); } to { opacity: 1; transform: none; } }
+
+.proj-debat { grid-template-columns: 1fr; }
+.debat { display: grid; align-content: start; gap: 20px; padding: 28px 40px; border-radius: 16px; background: var(--mur); box-shadow: 0 2px 0 var(--trait); }
+.debat h2 { font: 700 36px/1 var(--f-signal); }
+.debat ol { display: grid; gap: 16px; padding-left: 36px; }
+.debat li { font: 600 29px/1.25 var(--f-signal); }
+.debat .btn-petit { justify-self: start; }
+
+/* ---------- Annonces plein écran : acte qui commence, événement surprise ---------- */
+.annonce {
+  position: absolute; inset: 0; z-index: 10; display: flex; flex-direction: column; justify-content: center; gap: 16px;
+  padding: 60px 120px; overflow: hidden; background: var(--encre); color: #fff; animation: monter 400ms ease-out both;
+}
+.annonce::before { content: ""; position: absolute; left: 0; right: 0; bottom: 18%; height: 18px; background: var(--ligne-bleue); transform-origin: left; animation: ligne-sol 900ms 150ms ease-out both; }
+.annonce > * { position: relative; }
+.annonce .numero { display: flex; align-items: center; gap: 10px; font: 600 28px/1 var(--f-signal); opacity: .9; }
+.annonce .numero .ico { width: 30px; height: 30px; }
+.annonce-titre { font: 700 104px/0.95 var(--f-signal); }
+.annonce .sous { font-size: 32px; line-height: 1.3; opacity: .95; }
+.annonce-question { font: 700 34px/1.2 var(--f-signal); }
+.annonce .btn-petit { align-self: flex-start; margin-top: 8px; }
+.annonce-evenement { background: var(--urgence); }
+.annonce-evenement::before { background: var(--postit); bottom: 8%; }
+
+.toile-animateur.reduit *, .toile-animateur.reduit *::before { animation: none !important; transition: none !important; }

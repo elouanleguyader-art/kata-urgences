@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kata Urgences : écran animateur</title>
+<!-- Même système visuel que le jeu (polices embarquées, couleurs) ; l'écran projeté a sa propre mise en page. -->
+<link rel="stylesheet" href="src/ui/jeu.css">
+<link rel="stylesheet" href="src/animateur/animateur.css">
+</head>
+<body class="corps-animateur">
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <symbol id="i-bulle" viewBox="0 0 24 24"><path d="M4 4.5h16a1 1 0 0 1 1 1V15a1 1 0 0 1-1 1h-9.5L6 20v-4H4a1 1 0 0 1-1-1V5.5a1 1 0 0 1 1-1Z"/><path d="M10.2 8.4a1.9 1.9 0 1 1 2.6 1.8c-.5.2-.8.6-.8 1.2"/><path d="M12 13.4h.01"/></symbol>
+    <symbol id="i-loupe" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></symbol>
+    <symbol id="i-coeur" viewBox="0 0 24 24"><path d="M12 20s-7.5-4.6-7.5-10.2A4.1 4.1 0 0 1 12 7.4a4.1 4.1 0 0 1 7.5 2.4C19.5 15.4 12 20 12 20Z"/></symbol>
+    <symbol id="i-euro" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M15 8.6a4 4 0 1 0 0 6.8M7.5 11h6M7.5 13.3h6"/></symbol>
+    <symbol id="i-horloge" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3 2"/></symbol>
+    <symbol id="i-coche" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-croix" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+    <symbol id="i-fleche" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></symbol>
+    <symbol id="i-personnes" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 19.5c.6-3.3 3-5 6-5s5.4 1.7 6 5"/><circle cx="17" cy="9" r="2.5"/><path d="M16.5 14.6c2.3.2 4 1.7 4.5 4.4"/></symbol>
+    <symbol id="i-alerte" viewBox="0 0 24 24"><path d="M12 3.5 22 20H2L12 3.5Z"/><path d="M12 10v4.5M12 17.2h.01"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 5v14l12-7Z"/></symbol>
+    <symbol id="i-medaille" viewBox="0 0 24 24"><circle cx="12" cy="14" r="6"/><path d="M8.5 9.2 6 3h4l2 4.5L14 3h4l-2.5 6.2"/><path d="m12 11.4.9 1.8 2 .3-1.5 1.4.4 2-1.8-1-1.8 1 .4-2-1.5-1.4 2-.3Z"/></symbol>
+    <symbol id="i-echange" viewBox="0 0 24 24"><path d="M4 8h14l-4-4M20 16H6l4 4"/></symbol>
+    <symbol id="i-son" viewBox="0 0 24 24"><path d="M4 9.5h4L13 5v14l-5-4.5H4Z"/><path d="M16.5 9a4 4 0 0 1 0 6M19 6.5a7.5 7.5 0 0 1 0 11"/></symbol>
+    <symbol id="i-muet" viewBox="0 0 24 24"><path d="M4 9.5h4L13 5v14l-5-4.5H4Z"/><path d="m16.5 9.5 5 5M21.5 9.5l-5 5"/></symbol>
+    <symbol id="i-virus" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.9 2.9M15.5 15.5l2.9 2.9M5.6 18.4l2.9-2.9M15.5 8.5l2.9-2.9"/></symbol>
+    <symbol id="i-ecran" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4M9 8l6 4M15 8l-6 4"/></symbol>
+    <symbol id="i-absent" viewBox="0 0 24 24"><circle cx="10" cy="8" r="3.2"/><path d="M4 19.5c.6-3.3 3-5 6-5 1.4 0 2.6.4 3.6 1"/><path d="m16 15 5 5M21 15l-5 5"/></symbol>
+    <symbol id="i-ambulance" viewBox="0 0 24 24"><path d="M2.5 16.5V8h11v8.5M13.5 11h4l3 3v2.5h-3"/><circle cx="6.5" cy="17.5" r="1.8"/><circle cx="16.5" cy="17.5" r="1.8"/><path d="M8 10.5v3M6.5 12h3"/></symbol>
+    <symbol id="i-badge-ars" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24"><rect x="2.5" y="7" width="13" height="10" rx="1.5"/><path d="m15.5 11 6-3.5v9l-6-3.5"/></symbol>
+  </defs>
+</svg>
+
+<div class="scene" id="scene">
+  <div class="toile-animateur" id="animateur" aria-live="off"></div>
+</div>
+<div id="annonce" class="visuellement-cache" aria-live="polite"></div>
+
+<script type="module" src="src/animateur/app.js"></script>
+</body>
+</html>

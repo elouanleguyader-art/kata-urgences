@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#E6EDE8">
+<title>Kata Urgences</title>
+<!-- Les polices sont embarquées (dossier polices/, déclarées dans jeu.css) : le jeu ne dépend d'aucun service en ligne. -->
+<link rel="stylesheet" href="src/ui/jeu.css">
+</head>
+<body>
+
+<!-- Icônes, formes des patients et motif du sol -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <pattern id="lino" width="9" height="9" patternUnits="userSpaceOnUse"><rect width="9" height="9" fill="#E4ECE6"/><circle cx="2" cy="3" r=".7" fill="#C5D1C8"/><circle cx="7" cy="7" r=".6" fill="#CCD7CF"/></pattern>
+  </defs>
+  <symbol id="p-urgent" viewBox="-6 -6 12 12" overflow="visible"><path d="M0-5.4 5.1 4.2H-5.1Z" fill="#C8331F" stroke="#fff" stroke-width="1.3" stroke-linejoin="round"/></symbol>
+  <symbol id="p-standard" viewBox="-6 -6 12 12" overflow="visible"><circle r="4.5" fill="#2D6FD6" stroke="#fff" stroke-width="1.3"/></symbol>
+  <symbol id="p-leger" viewBox="-6 -6 12 12" overflow="visible"><rect x="-4.1" y="-4.1" width="8.2" height="8.2" rx="1.2" fill="#1F8A56" stroke="#fff" stroke-width="1.3"/></symbol>
+  <symbol id="i-loupe" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></symbol>
+  <symbol id="i-bulle" viewBox="0 0 24 24"><path d="M4 4.5h16a1 1 0 0 1 1 1V15a1 1 0 0 1-1 1h-9.5L6 20v-4H4a1 1 0 0 1-1-1V5.5a1 1 0 0 1 1-1Z"/><path d="M10.2 8.4a1.9 1.9 0 1 1 2.6 1.8c-.5.2-.8.6-.8 1.2"/><path d="M12 13.4h.01"/></symbol>
+  <symbol id="i-coeur" viewBox="0 0 24 24"><path d="M12 20s-7.5-4.6-7.5-10.2A4.1 4.1 0 0 1 12 7.4a4.1 4.1 0 0 1 7.5 2.4C19.5 15.4 12 20 12 20Z"/></symbol>
+  <symbol id="i-euro" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M15 8.6a4 4 0 1 0 0 6.8M7.5 11h6M7.5 13.3h6"/></symbol>
+  <symbol id="i-horloge" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="i-oeil" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-coche" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-croix" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-question" viewBox="0 0 24 24"><path d="M9 9a3 3 0 1 1 4.2 2.8c-.8.3-1.2 1-1.2 1.9"/><path d="M12 17.5h.01"/></symbol>
+  <symbol id="i-cadenas" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="i-ouvert" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.6-1.8"/></symbol>
+  <symbol id="i-fleche" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-retour" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
+  <symbol id="i-personnes" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 19.5c.6-3.3 3-5 6-5s5.4 1.7 6 5"/><circle cx="17" cy="9" r="2.5"/><path d="M16.5 14.6c2.3.2 4 1.7 4.5 4.4"/></symbol>
+  <symbol id="i-alerte" viewBox="0 0 24 24"><path d="M12 3.5 22 20H2L12 3.5Z"/><path d="M12 10v4.5M12 17.2h.01"/></symbol>
+  <symbol id="i-tableau" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="1.5"/><path d="M7 21h10M6.5 8h4v3.5h-4zM13.5 8h4v3.5h-4z"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 5v14l12-7Z"/></symbol>
+  <symbol id="i-medaille" viewBox="0 0 24 24"><circle cx="12" cy="14" r="6"/><path d="M8.5 9.2 6 3h4l2 4.5L14 3h4l-2.5 6.2"/><path d="m12 11.4.9 1.8 2 .3-1.5 1.4.4 2-1.8-1-1.8 1 .4-2-1.5-1.4 2-.3Z"/></symbol>
+  <symbol id="i-echange" viewBox="0 0 24 24"><path d="M4 8h14l-4-4M20 16H6l4 4"/></symbol>
+</svg>
+
+<div id="app" class="app"></div>
+<div id="toast-zone"></div>
+<dialog id="storyboard" class="storyboard-dialogue" aria-labelledby="sb-titre"></dialog>
+<div id="annonce" class="visuellement-cache" aria-live="polite"></div>
+
+<script type="module" src="src/ui/app.js"></script>
+</body>
+</html>
