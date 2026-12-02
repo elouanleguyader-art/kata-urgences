@@ -3,11 +3,20 @@
  * bilan), profil, badges, storyboard, durées de la partie.
  */
 
-import { BILAN, ACTES, VARIANTES_TEXTES, ACTE4, RATTRAPAGE } from '../../donnees/contenu.js';
-import { calculerScore, badges as calculerBadges, profil as calculerProfil } from '../../etat/selecteurs.js';
-import { esc, riche, ico, tete, mmss, duree } from '../composants.js';
+import { BILAN, ACTES, VARIANTES_TEXTES, ACTE4, RATTRAPAGE, DEFIS_ECLAIR, MASCOTTE } from '../../donnees/contenu.js';
+import { calculerScore, badges as calculerBadges, profil as calculerProfil, defisEclair } from '../../etat/selecteurs.js';
+import { esc, riche, ico, tete, mmss, duree, insecable } from '../composants.js';
 import { storyboard } from '../storyboard.js';
 import { celebrer, idPartie } from '../confettis.js';
+import { mascotteEnScene } from '../mascotte.js';
+import { compterNombres } from '../effets.js';
+
+/** Les 8 défis éclair de la partie, réussis ou non (section 23.10). */
+function defis(etat, reussis) {
+  const D = DEFIS_ECLAIR;
+  const items = defisEclair(etat).map((d) => `<li class="${d.resultat ? 'reussi' : 'rate'}">${ico(d.resultat ? 'coche' : 'croix')}<span>${esc(insecable(D.liste[d.id]))}</span></li>`).join('');
+  return `<section class="tableau defis-fin"><h2>${esc(D.bilan(reussis, defisEclair(etat).length))}</h2><ul>${items}</ul></section>`;
+}
 
 /** Le bilan de la salle, écrit par l'écran animateur quand il lance le bilan. */
 function bilanSalle(etat, salle) {
@@ -27,7 +36,7 @@ function bilanSalle(etat, salle) {
 function axe(cle, valeur) {
   const a = BILAN.axes[cle];
   return `<div class="axe">
-    <div class="ligne"><strong>${esc(a.titre)}</strong><span class="valeur">${valeur}</span></div>
+    <div class="ligne"><strong>${esc(a.titre)}</strong><span class="valeur" aria-hidden="true" data-compter="${valeur}">${valeur}</span></div>
     <span class="piste" role="img" aria-label="${esc(`${a.titre} : ${valeur} sur 100`)}"><i style="width:${valeur}%"></i></span>
     <small>${esc(a.detail)}</small>
   </div>`;
@@ -71,8 +80,10 @@ export const fin = {
     const retard = rattrapes.length ? `<p class="note">${esc(RATTRAPAGE.termine(rattrapes))} ${esc(RATTRAPAGE.sansPoints)}</p>` : '';
     return `${tete(BILAN.titre, ACTES.bilan.titre)}
       <p class="consigne">${esc(BILAN.chapo)}</p>
-      <div class="score-total" role="img" aria-label="${esc(`${BILAN.total} : ${score.total} sur 100`)}"><strong>${score.total}</strong><span>/ 100</span></div>
+      <div class="score-total" role="img" aria-label="${esc(`${BILAN.total} : ${score.total} sur 100`)}"><strong data-compter="${score.total}">${score.total}</strong><span>/ 100</span></div>
       <div class="axes">${axe('resultat', score.axes.resultat)}${axe('apprentissage', score.axes.apprentissage)}${axe('rigueur', score.axes.rigueur)}</div>
+      ${mascotteEnScene(score.total >= 50 ? 'fete' : 'joie', MASCOTTE.fin, { classe: 'mascotte-fin' })}
+      ${defis(etat, score.eclairs)}
       ${casReel}
       ${retard}
       ${bilanSalle(etat, salle)}
@@ -89,9 +100,13 @@ export const fin = {
       ${durees(etat)}
       <div class="pied"><button type="button" class="btn btn-role btn-plein" data-cmd="recommencer">${ico('retour')}${esc(BILAN.rejouer)}</button></div>`;
   },
-  // Confettis à l'arrivée sur le bilan, si au moins un badge est obtenu (une fois par partie)
-  apres: (racine, etat, { reduit }) => {
+  // Confettis à l'arrivée sur le bilan, si au moins un badge est obtenu (une fois par partie). Les scores défilent
+  // de 0 à leur valeur à la première arrivée seulement : le bilan se redessine quand le bilan de la salle arrive.
+  apres: (racine, etat, { reduit, ui }) => {
     if (Object.values(calculerBadges(etat)).some(Boolean)) celebrer(`${idPartie(etat)}|fin`, { reduit: reduit() });
-    return null;
+    if (ui.scoresComptes === idPartie(etat)) return null;
+    ui.scoresComptes = idPartie(etat);
+    if (!reduit()) racine.querySelector('.axes')?.classList.add('anime');
+    return compterNombres(racine, { reduit: reduit() });
   },
 };

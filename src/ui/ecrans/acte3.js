@@ -2,9 +2,14 @@
  * Acte 3 : la condition cible. Assemblage par blocs (avec des blocs pièges), puis grille du coach.
  */
 
-import { ACTE3, ACTES } from '../../donnees/contenu.js';
+import { ACTE3, ACTES, VERROUS } from '../../donnees/contenu.js';
 import { analyserCible } from '../../etat/selecteurs.js';
-import { esc, riche, ico, tete } from '../composants.js';
+import { esc, riche, ico, tete, bouton } from '../composants.js';
+
+function boutonProposer(analyse) {
+  const raison = !analyse?.complet ? VERROUS.blocsIncomplets : analyse.incoherent ? VERROUS.cibleIncoherente : null;
+  return bouton({ type: 'submit', icone: 'bulle', libelle: ACTE3.proposer, raison });
+}
 
 function colonnes(choix) {
   return ACTE3.colonnes.map((col) => {
@@ -29,7 +34,7 @@ export const cible = {
         ${colonnes(choix)}
         <div class="apercu" aria-live="polite"><small>${esc(ACTE3.apercu)}</small><p data-apercu>${esc(analyse?.complet ? analyse.phrase : ACTE3.incomplet)}</p></div>
         <p class="message message-erreur" data-incoherent ${analyse?.incoherent ? '' : 'hidden'}>${ico('alerte')}<span>${esc(ACTE3.incoherent)}</span></p>
-        <button type="submit" class="btn btn-role btn-plein" data-proposer ${analyse?.complet && !analyse.incoherent ? '' : 'disabled'}>${ico('bulle')}${esc(ACTE3.proposer)}</button>
+        <div class="action" data-action="proposer">${boutonProposer(analyse)}</div>
       </form>`;
   },
   apres: (racine) => {
@@ -39,7 +44,7 @@ export const cible = {
       const a = analyserCible(choix);
       racine.querySelector('[data-apercu]').textContent = a?.complet ? a.phrase : ACTE3.incomplet;
       racine.querySelector('[data-incoherent]').hidden = !a?.incoherent;
-      racine.querySelector('[data-proposer]').disabled = !(a?.complet && !a.incoherent);
+      racine.querySelector('[data-action="proposer"]').innerHTML = boutonProposer(a);
     };
     formulaire.addEventListener('change', maj);
     return () => formulaire.removeEventListener('change', maj);

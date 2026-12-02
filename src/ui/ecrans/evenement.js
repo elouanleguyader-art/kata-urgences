@@ -1,6 +1,7 @@
 /**
  * Événement surprise, en plein écran sur les appareils des joueurs (bible, section 9).
- * Déclenché par l'animateur pendant l'acte 4, il pèse sur la prochaine semaine simulée. Trois d'entre eux
+ * Déclenché par l'animateur pendant l'acte 4, ou tiré au sort par le binôme au début des cycles 2 et 3
+ * (section 23.4), il pèse sur la prochaine semaine simulée. Trois d'entre eux
  * demandent une décision au binôme ; la bonne rapporte des points de rigueur et le badge « Sang-froid ».
  */
 
@@ -35,7 +36,7 @@ export function vue(etat, ev) {
     corps = `${retour}<button type="button" class="btn" data-cmd="evenementVu" data-numero="${ev.numero}" data-autofocus>${esc(t.options ? e.continuer : e.compris)}${ico('fleche')}</button>`;
   }
   return `<div class="rideau evenement" role="alertdialog" aria-labelledby="titre-evenement">
-    <p class="numero">${ico('alerte')}${esc(e.surtitre)}</p>
+    <p class="numero">${ico('alerte')}${esc(ev.auto ? e.surtitreAuto : e.surtitre)}</p>
     <h1 id="titre-evenement" tabindex="-1" data-titre>${esc(t.titre)}</h1>
     <p class="sous">${esc(t.texte)}</p>
     ${effet}

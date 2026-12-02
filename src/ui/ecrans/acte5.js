@@ -1,11 +1,12 @@
 /**
- * Acte 5 : le cas réel. Le binôme joue ensemble, sans rôles : il confronte son intuition aux chiffres d'une
- * vraie étude (Boyce et al., 2019). Deux estimations par curseur, deux vrai ou faux, puis ce qu'on en retient
- * et la référence complète. Tous les textes et chiffres viennent de la bible (section 10), via contenu.js.
+ * Acte 5 : le cas réel. Le binôme joue ensemble, sans rôles, sur une vraie étude (Boyce et al., 2019).
+ * « Lire, puis répondre » (cahier des charges, section 23.8) : pour chacune des 4 questions, un extrait de l'article
+ * (traduit et résumé, avec ses pages), puis 3 conclusions possibles, qui s'ouvrent après un temps de lecture.
+ * Ensuite, ce qu'on en retient et la référence complète. Textes et chiffres : bible (section 10), via contenu.js.
  */
 
-import { ACTE5, BAREME, INTERFACE } from '../../donnees/contenu.js';
-import { questionCasReel, casReelRevele, estimationCourante, zonePoints, scoreCasReel } from '../../etat/selecteurs.js';
+import { ACTE5, BAREME, INTERFACE, VERROUS } from '../../donnees/contenu.js';
+import { questionCasReel, casReelRevele, scoreCasReel } from '../../etat/selecteurs.js';
 import { esc, ico, tete, replique as repliqueBrute } from '../composants.js';
 
 const INSECABLE = ' ';
@@ -18,31 +19,15 @@ const typo = (texte) => String(texte)
   .replace(/« /g, `«${INSECABLE}`)
   .replace(/ ([»%?!:;])/g, `${INSECABLE}$1`)
   .replace(/(\d) (?=[\p{L}%])/gu, `$1${INSECABLE}`)
+  .replace(/(\d) (?=\d{3}\b)/g, `$1${INSECABLE}`)
   .replace(/C\. difficile/g, `C.${INSECABLE}difficile`);
 const t = (texte) => esc(typo(texte));
 const replique = (id, texte) => repliqueBrute(id, typo(texte));
 
-/** « 28 % », « 48 mois » (espace insécable : la valeur ne se coupe jamais de son unité). */
-export const valeurTexte = (question, v) => `${String(v).replace('.', ',')}${INSECABLE}${question.unite}`;
-
-/** Complément en années pour les mois : « soit 2 ans et 6 mois ». */
-const annees = (question, v) => (question.unite === 'mois' ? ACTE5.curseur.duree(v) : '');
-
-/** Ce que lit un lecteur d'écran sur le curseur : « 30 mois, soit 2 ans et 6 mois ». */
-function valeurLue(question, v) {
-  const complement = annees(question, v);
-  return complement ? `${valeurTexte(question, v)}, ${complement}` : valeurTexte(question, v);
-}
-
 /** Le verdict d'une réponse : points gagnés ou non (aussi annoncé aux lecteurs d'écran). */
 export function verdictCasReel(question, reponse) {
   const p = ACTE5.points;
-  const gagnes = p.gagnes(BAREME.casReel.points);
-  if (question.type === 'curseur') {
-    const zone = zonePoints(question);
-    return typo(reponse.juste ? `${p.estimationJuste} ${gagnes}` : p.estimationLoin(zone.de, valeurTexte(question, zone.a)));
-  }
-  return typo(reponse.juste ? `${p.vraiFauxJuste} ${gagnes}` : p.vraiFauxFaux(ACTE5.vraiFaux[question.reponse]));
+  return typo(reponse.juste ? `${p.juste} ${p.gagnes(BAREME.casReel.points)}` : p.faux);
 }
 
 // ---------------------------------------------------------------------------
@@ -74,55 +59,38 @@ function progression(etat) {
   return `<ol class="etapes-cas" aria-hidden="true">${items}</ol>`;
 }
 
-function curseur(etat, question) {
-  const c = ACTE5.curseur;
-  const v = estimationCourante(etat, question);
-  return `<div class="estimation">
-      <p class="consigne">${t(ACTE5.consigne.curseur)}</p>
-      <label class="etiquette" for="curseur-cas">${esc(question.libelle)}</label>
-      <output class="estimation-valeur" for="curseur-cas"><strong data-valeur>${esc(valeurTexte(question, v))}</strong><small data-annees>${esc(annees(question, v))}</small></output>
-      <div class="estimation-ligne">
-        <button type="button" class="pas-curseur" data-cmd="ajusterEstimation" data-sens="-1" data-focus="moins" aria-label="${esc(c.moins)}" ${v <= question.min ? 'disabled' : ''}><span aria-hidden="true">−</span></button>
-        <input id="curseur-cas" type="range" min="${question.min}" max="${question.max}" step="${question.pas}" value="${v}" aria-valuetext="${esc(valeurLue(question, v))}" data-autofocus>
-        <button type="button" class="pas-curseur" data-cmd="ajusterEstimation" data-sens="1" data-focus="plus" aria-label="${esc(c.plus)}" ${v >= question.max ? 'disabled' : ''}><span aria-hidden="true">+</span></button>
-      </div>
-      <div class="reperes-curseur" aria-hidden="true"><span>${esc(valeurTexte(question, question.min))}</span><span>${esc(valeurTexte(question, question.max))}</span></div>
-      <button type="button" class="btn btn-role btn-plein" data-cmd="repondreCurseur" data-focus="valider-cas">${ico('coche')}${esc(c.valider)}</button>
-    </div>`;
+/** L'extrait de l'article, avec ses pages : à lire avant de répondre. */
+function extrait(question) {
+  const x = ACTE5.extrait;
+  return `<figure class="extrait">
+      <p class="extrait-titre">${ico('loupe')}${esc(x.titre)}</p>
+      <blockquote><p>${t(question.extrait.texte)}</p></blockquote>
+      <figcaption>${t(x.source(question.extrait.pages))}</figcaption>
+    </figure>`;
 }
 
-/** Barres de comparaison après la révélation : repères, estimation, vrai chiffre. */
-function comparaison(question, estimation) {
-  const lignes = [
-    ...question.reperes.map((r) => ({
-      classe: 'repere', texte: r.texte, de: r.de, a: r.a,
-      valeur: r.de > 0 ? `${r.de} à ${valeurTexte(question, r.a)}` : valeurTexte(question, r.a),
-    })),
-    { classe: 'estimation', texte: ACTE5.comparaison.estimation, de: 0, a: estimation, valeur: valeurTexte(question, estimation) },
-    { classe: 'reel', texte: question.libelleReponse, de: 0, a: question.reponse, valeur: valeurTexte(question, question.reponse) },
-  ];
-  const pc = (v) => `${((100 * v) / question.max).toFixed(1)}%`;
-  const description = lignes.map((l) => `${l.texte} : ${l.valeur}`).join(', ');
-  return `<div class="comparaison" role="img" aria-label="${esc(description)}">${lignes.map((l) => `<div class="comparaison-ligne ${l.classe}">
-      <span>${t(l.texte)}</span><strong>${t(l.valeur)}</strong>
-      <span class="piste"><i style="margin-left:${pc(l.de)};width:${pc(l.a - l.de)}"></i></span>
-    </div>`).join('')}</div>`;
-}
-
-function vraiFaux(question, reponse) {
-  const boutons = ['vrai', 'faux'].map((v) => {
+/**
+ * Les 3 conclusions possibles. Avant la réponse, elles s'ouvrent après le temps de lecture de l'extrait (compté
+ * depuis l'arrivée sur la question, app.js armerAttentes). Après, la bonne est en vert, le choix faux en rouge.
+ */
+function options(etat, question, reponse) {
+  const i = etat.casReel.question;
+  const boutons = question.options.map((texte, k) => {
     let classe = '';
-    let marque = '';
-    if (reponse && v === question.reponse) { classe = 'juste'; marque = ico('coche'); }
-    else if (reponse && v === reponse.valeur) { classe = 'fausse'; marque = ico('croix'); }
-    return `<button type="button" class="choix-vf ${classe}" data-cmd="repondreVraiFaux" data-reponse="${v}" aria-pressed="${reponse?.valeur === v}" ${reponse ? 'disabled' : ''}>${marque}<span>${esc(ACTE5.vraiFaux[v])}</span></button>`;
+    let icone = 'fleche';
+    if (reponse && k === question.reponse) { classe = 'juste'; icone = 'coche'; }
+    else if (reponse && k === reponse.valeur) { classe = 'fausse'; icone = 'croix'; }
+    const attente = reponse ? 'disabled' : `aria-disabled="true" data-attente="${VERROUS.delaisLecture.extrait}" data-attente-cle="extrait-${i}-${k}"`;
+    return `<button type="button" class="choix-conclusion choix-cas ${classe}" data-cmd="repondreChoix" data-reponse="${k}" data-focus="choix-${k}" ${attente}>
+      ${ico(icone)}<span>${t(texte)}</span></button>`;
   }).join('');
-  return `${reponse ? '' : `<p class="consigne">${t(ACTE5.consigne.vraiFaux)}</p>`}<div class="duo">${boutons}</div>`;
+  return `${reponse ? '' : `<p class="consigne">${t(ACTE5.consigne.choix)}</p>`}
+    <div class="choix-conclusions">${boutons}</div>
+    ${reponse ? '' : `<p class="note-verrou" data-note-lecture>${t(ACTE5.extrait.lire)}</p>`}`;
 }
 
 function revelation(question, reponse, derniere) {
   return `<section class="revelation-cas" tabindex="-1" data-autofocus data-revelation-cas>
-      ${question.type === 'curseur' ? comparaison(question, reponse.valeur) : ''}
       <div class="message ${reponse.juste ? 'message-ok' : 'message-erreur'}">${ico(reponse.juste ? 'coche' : 'croix')}<p>${esc(verdictCasReel(question, reponse))}</p></div>
       ${replique('nadia', question.revelation)}
       <p class="explication">${t(question.explication)}</p>
@@ -135,13 +103,11 @@ function questionEcran(etat) {
   const i = etat.casReel.question;
   const n = ACTE5.questions.length;
   const reponse = casReelRevele(etat) ? etat.casReel.reponses[i] : null;
-  let corps;
-  if (question.type === 'vraiFaux') corps = vraiFaux(question, reponse);
-  else corps = reponse ? '' : curseur(etat, question);
   return `${tete(ACTE5.titre, ACTE5.question(i + 1, n))}
     ${progression(etat)}
-    <p class="enonce">${t(question.texte)}</p>
-    ${corps}
+    ${extrait(question)}
+    <h2 class="enonce">${t(question.texte)}</h2>
+    ${options(etat, question, reponse)}
     ${reponse ? revelation(question, reponse, i === n - 1) : ''}`;
 }
 
@@ -182,25 +148,16 @@ export const casReel = {
     if (etat.casReel.etape === 'fin') return finEcran(etat);
     return questionEcran(etat);
   },
-  apres: (racine, etat, { commandes }) => {
-    const curseurCas = racine.querySelector('#curseur-cas');
-    if (!curseurCas) return null;
-    const question = questionCasReel(etat);
-    const valeur = racine.querySelector('[data-valeur]');
-    const complement = racine.querySelector('[data-annees]');
-    const surSaisie = () => {
-      const v = Number(curseurCas.value);
-      valeur.textContent = valeurTexte(question, v);
-      complement.textContent = annees(question, v);
-      curseurCas.setAttribute('aria-valuetext', valeurLue(question, v));
-    };
-    // La valeur est enregistrée dans la partie : recharger la page ne la perd pas
-    const surChangement = () => commandes.envoyer({ type: 'ESTIMATION_REGLEE', valeur: Number(curseurCas.value) });
-    curseurCas.addEventListener('input', surSaisie);
-    curseurCas.addEventListener('change', surChangement);
-    return () => {
-      curseurCas.removeEventListener('input', surSaisie);
-      curseurCas.removeEventListener('change', surChangement);
-    };
+  apres: (racine) => {
+    // La note « Lisez l'extrait » disparaît quand les réponses s'ouvrent
+    const note = racine.querySelector('[data-note-lecture]');
+    const option = racine.querySelector('.choix-cas[data-attente]');
+    if (!note || !option) return null;
+    const observateur = new MutationObserver(() => {
+      if (option.getAttribute('aria-disabled') !== 'true') note.hidden = true;
+    });
+    observateur.observe(option, { attributes: true, attributeFilter: ['aria-disabled'] });
+    if (option.getAttribute('aria-disabled') !== 'true') note.hidden = true;
+    return () => observateur.disconnect();
   },
 };

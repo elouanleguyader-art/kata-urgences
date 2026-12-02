@@ -5,9 +5,13 @@
  * Les vues reçoivent (etat, ui, contexte) ; contexte = { duo, appareil, monRole } en mode deux appareils.
  */
 
-import { ACCUEIL, BINOME, TUTORIEL, ACTES, INTERFACE, ACTE4, DEUX_APPAREILS, SALLE_JOUEURS, RATTRAPAGE } from '../../donnees/contenu.js';
-import { placeDeLAppareil, binomeComplet, autreRole, analyserCible } from '../../etat/selecteurs.js';
-import { esc, riche, ico, replique, etiquetteRole } from '../composants.js';
+import {
+  ACCUEIL, BINOME, TUTORIEL, ACTES, INTERFACE, ACTE4, DEUX_APPAREILS, SALLE_JOUEURS, RATTRAPAGE, AVERTISSEMENT_LIEU, VERROUS,
+  EQUIPE, DEFIS_ECLAIR, BAREME,
+} from '../../donnees/contenu.js';
+import { placeDeLAppareil, binomeComplet, autreRole, analyserCible, equipe, nettoyerNom, defiEnCours } from '../../etat/selecteurs.js';
+import { esc, riche, ico, replique, etiquetteRole, bouton, blason, insecable } from '../composants.js';
+import { mascotteEnScene, astuce } from '../mascotte.js';
 import { NOM_RESEAU } from '../../reseau/reseau.js';
 
 const D = DEUX_APPAREILS;
@@ -42,6 +46,7 @@ function choixDepart({ erreur = null } = {}) {
       <p class="note">${esc(D.unAppareil)}</p>
       <button type="button" class="btn btn-discret" data-cmd="creerPartie">${esc(ACCUEIL.boutonUnAppareil)}</button>
     </div>
+    <p class="avertissement">${ico('info')}<span>${esc(AVERTISSEMENT_LIEU)}</span></p>
   </div>`;
 }
 
@@ -98,11 +103,55 @@ export const accueil = {
 // Le binôme : nom, rôles de départ (et code à deux appareils)
 // ---------------------------------------------------------------------------
 
-function binomeUnAppareil(etat) {
+/**
+ * L'équipe se présente (section 23.5) : nom libre ou tiré au sort, emblème et couleur. Le nom part quand le champ
+ * est quitté (ou avec Entrée) ; pendant la frappe, il ne s'affiche que sur cet appareil.
+ */
+function personnalisation(etat, ui) {
+  const E = EQUIPE;
+  const eq = equipe(etat);
+  const emblemes = E.listeEmblemes.map((x) => `<button type="button" class="tuile-embleme" data-cmd="choisirEmbleme" data-embleme="${x.id}"
+    data-focus="embleme-${x.id}" aria-pressed="${x.id === eq.embleme.id}" aria-label="${esc(x.nom)}" title="${esc(x.nom)}">${esc(x.signe)}</button>`).join('');
+  const couleurs = E.listeCouleurs.map((x) => `<button type="button" class="pastille-couleur" style="--equipe: ${x.valeur}" data-cmd="choisirCouleur"
+    data-couleur="${x.id}" data-focus="couleur-${x.id}" aria-pressed="${x.id === eq.couleur.id}" aria-label="${esc(x.nom)}" title="${esc(x.nom)}">${x.id === eq.couleur.id ? ico('coche') : ''}</button>`).join('');
+  return `<div class="perso-equipe"><div class="carte-equipe" style="--equipe: ${eq.couleur.valeur}">
+      ${blason(eq, 'grand')}
+      <h1 class="nom-binome" tabindex="-1" data-titre aria-live="polite" data-apercu-nom>${esc(ui.nomSaisi ? nettoyerNom(ui.nomSaisi) || eq.nom : eq.nom)}</h1>
+    </div>
+    <form class="champ-nom" data-form="nomEquipe" autocomplete="off">
+      <label for="nom-equipe">${esc(E.champNom)}</label>
+      <div class="ligne-nom">
+        <input id="nom-equipe" name="nom" type="text" maxlength="${E.nomMax}" value="${esc(ui.nomSaisi ?? eq.nom)}" autocapitalize="words"
+          spellcheck="false" enterkeyhint="done" data-focus="nom-equipe" aria-describedby="aide-nom">
+        <button type="button" class="btn btn-contour btn-carre" data-cmd="autreNom" data-focus="autre-nom" aria-label="${esc(E.autreNom)}" title="${esc(E.autreNom)}">${ico('de')}</button>
+      </div>
+      <p class="note" id="aide-nom">${esc(E.aideNom)}</p>
+    </form>
+    <fieldset class="choix-equipe"><legend>${esc(E.emblemes.titre)}</legend><div class="emblemes">${emblemes}</div></fieldset>
+    <fieldset class="choix-equipe"><legend>${esc(E.couleurs.titre)}</legend><div class="couleurs">${couleurs}</div></fieldset></div>`;
+}
+
+/** Le nom en cours de frappe reste sur cet appareil ; il part quand le champ change (sortie du champ, Entrée). */
+function brancherNom(racine, outils) {
+  const champ = racine.querySelector('#nom-equipe');
+  if (!champ) return;
+  const apercu = racine.querySelector('[data-apercu-nom]');
+  champ.addEventListener('input', () => {
+    outils.ui.nomSaisi = champ.value;
+    if (apercu) apercu.textContent = nettoyerNom(champ.value) || champ.defaultValue;
+  });
+  champ.addEventListener('change', () => {
+    const nom = nettoyerNom(champ.value);
+    outils.ui.nomSaisi = null;
+    if (nom) outils.commandes.envoyer({ type: 'NOM_CHANGE', nom });
+    else champ.value = champ.defaultValue;
+  });
+}
+
+function binomeUnAppareil(etat, ui) {
   return `<div class="plein">
     <p class="etiquette">${esc(BINOME.titre)}</p>
-    <h1 class="nom-binome" tabindex="-1" data-titre aria-live="polite">${esc(etat.nom)}</h1>
-    <button type="button" class="btn btn-contour" data-cmd="autreNom" data-focus="autre-nom">${ico('retour')}${esc(BINOME.autreNom)}</button>
+    ${personnalisation(etat, ui)}
     <p class="accroche">${esc(BINOME.choixRoles)}</p>
     <div class="roles-duo">${etiquetteRole('apprenant')}${etiquetteRole('coach')}</div>
     <p class="note">${esc(BINOME.modeUnAppareil)}</p>
@@ -110,7 +159,7 @@ function binomeUnAppareil(etat) {
   </div>`;
 }
 
-function binomeDeuxAppareils(etat, { appareil }) {
+function binomeDeuxAppareils(etat, ui, { appareil }) {
   const b = D.binome;
   const pret = binomeComplet(etat);
   const maPlace = placeDeLAppareil(etat, appareil);
@@ -122,8 +171,7 @@ function binomeDeuxAppareils(etat, { appareil }) {
   const chiffres = etat.code.split('').join(' ');
   return `<div class="plein">
     <p class="etiquette">${esc(BINOME.titre)}</p>
-    <h1 class="nom-binome" tabindex="-1" data-titre aria-live="polite">${esc(etat.nom)}</h1>
-    <button type="button" class="btn btn-contour" data-cmd="autreNom" data-focus="autre-nom">${ico('retour')}${esc(BINOME.autreNom)}</button>
+    ${personnalisation(etat, ui)}
     <div class="code-binome">
       <small>${esc(b.code)}</small>
       <strong aria-label="${esc(chiffres)}">${esc(etat.code)}</strong>
@@ -132,15 +180,15 @@ function binomeDeuxAppareils(etat, { appareil }) {
     <p class="accroche">${esc(BINOME.choixRoles)}</p>
     <ul class="places" aria-live="polite">${places}</ul>
     <button type="button" class="btn btn-contour" data-cmd="inverserRoles" data-focus="inverser">${ico('echange')}${esc(b.inverser)}</button>
-    ${pret ? '' : `<p class="note" role="status">${esc(b.pret)}</p>`}
-    <button type="button" class="btn btn-role btn-plein" data-cmd="validerBinome" data-focus="valider-binome" ${pret ? '' : 'disabled'}>${esc(BINOME.continuer)}${ico('fleche')}</button>
+    <div class="action">${bouton({ cmd: 'validerBinome', libelle: BINOME.continuer, fin: 'fleche', raison: pret ? null : VERROUS.partenaire, attributs: 'data-focus="valider-binome"' })}</div>
     <button type="button" class="btn btn-discret" data-cmd="quitterBinome">${esc(D.quitter)}</button>
   </div>`;
 }
 
 export const binome = {
   plein: true,
-  vue: (etat, ui, contexte = {}) => (contexte.duo ? binomeDeuxAppareils(etat, contexte) : binomeUnAppareil(etat)),
+  vue: (etat, ui, contexte = {}) => (contexte.duo ? binomeDeuxAppareils(etat, ui, contexte) : binomeUnAppareil(etat, ui)),
+  apres: (racine, etat, outils) => brancherNom(racine, outils),
 };
 
 // ---------------------------------------------------------------------------
@@ -177,6 +225,12 @@ function noteRattrapage(etat) {
   return `<div class="message message-info">${ico('horloge')}<p>${esc(RATTRAPAGE.termine(actes))} ${esc(RATTRAPAGE.sansPoints)}${cible}</p></div>`;
 }
 
+/** Le défi éclair de l'acte qui commence (section 23.10). */
+function defiDuRideau(etat) {
+  const d = defiEnCours(etat);
+  if (!d) return '';
+  return `<p class="defi-rideau">${ico('eclair')}<span><strong>${esc(DEFIS_ECLAIR.titre)}</strong> ${esc(insecable(DEFIS_ECLAIR.liste[d.id]))} <em>${esc(DEFIS_ECLAIR.points(BAREME.defiEclair))}</em></span></p>`;
+}
 export const rideau = {
   plein: true,
   /** Le rideau change d'écran quand l'animateur lance l'acte (le focus passe alors au bouton). */
@@ -185,13 +239,16 @@ export const rideau = {
     const acte = ACTES[etat.rideau];
     // Avec un écran animateur, chaque acte démarre quand l'animateur le lance pour toute la salle
     const enAttente = Boolean(salle) && salle.acte < etat.rideau;
+    // En attendant l'animateur, Pinpon fait la sieste et glisse une astuce (section 23.9)
     const pied = enAttente
-      ? `<p class="attente-animateur" role="status">${ico('horloge')}<span><strong>${esc(SALLE_JOUEURS.attenteActe)}</strong>${esc(SALLE_JOUEURS.attenteActeNote)}</span></p>`
+      ? `<p class="attente-animateur" role="status">${ico('horloge')}<span><strong>${esc(SALLE_JOUEURS.attenteActe)}</strong>${esc(SALLE_JOUEURS.attenteActeNote)}</span></p>
+        ${mascotteEnScene('sommeil', astuce(etat.rideau - 1), { classe: 'mascotte-rideau' })}`
       : `<button type="button" class="btn" data-cmd="rideauFini" data-autofocus>${esc(INTERFACE.commencerActe)}${ico('fleche')}</button>`;
     return `<div class="rideau">
       <p class="numero">${esc(INTERFACE.acte(etat.rideau))}</p>
       <h1 tabindex="-1" data-titre>${esc(acte.titre)}</h1>
       <p class="sous">${esc(acte.sousTitre)}</p>
+      ${defiDuRideau(etat)}
       ${noteRattrapage(etat)}
       ${pied}
     </div>`;

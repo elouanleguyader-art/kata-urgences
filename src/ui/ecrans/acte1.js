@@ -2,8 +2,13 @@
  * Acte 1 : le défi. Dialogue de la directrice, reformulation par blocs, validation par le coach.
  */
 
-import { ACTE1, ACTES, ACTE3, INTERFACE } from '../../donnees/contenu.js';
-import { esc, riche, ico, replique, tete } from '../composants.js';
+import { ACTE1, ACTES, INTERFACE, VERROUS } from '../../donnees/contenu.js';
+import { esc, riche, ico, replique, tete, bouton } from '../composants.js';
+
+const complet = (choix) => ACTE1.colonnes.every((col) => choix?.[col.id]);
+const boutonValider = (choix) => bouton({
+  type: 'submit', libelle: ACTE1.valider, raison: complet(choix) ? null : VERROUS.blocsIncomplets, attributs: 'data-focus="valider-defi"',
+});
 
 export const dialogue = {
   vue: (etat) => {
@@ -33,27 +38,27 @@ export const blocs = {
     let retour = '';
     if (d.reussi) retour = `<div class="message message-ok">${ico('coche')}<p>${riche(ACTE1.reussite)}</p></div>`;
     else if (d.tentatives > 0) retour = replique(ACTE1.echec.personnage, ACTE1.echec.texte);
-    const bouton = d.reussi
+    const action = d.reussi
       ? `<button type="button" class="btn btn-role btn-plein" data-cmd="defiVersCoach" data-autofocus>${ico('bulle')}${esc(ACTE1.versCoach)}</button>`
-      : `<button type="submit" class="btn btn-role btn-plein" data-focus="valider-defi">${esc(ACTE1.valider)}</button>`;
+      : `<div class="action" data-action="valider-defi">${boutonValider(d.dernier)}</div>`;
     return `${tete(ACTES[1].titre, ACTES[1].sousTitre)}
       <p class="consigne">${riche(ACTE1.consigne)}</p>
       <form class="assemblage" data-form="defi" novalidate>
         ${colonnes(d)}
-        <p class="message message-erreur" data-incomplet hidden>${ico('alerte')}<span>${esc(ACTE3.incomplet)}</span></p>
         ${retour}
-        ${bouton}
+        ${action}
       </form>
       <details class="tableau"><summary class="etiquette">${esc(ACTE1.relire)}</summary>
         <div class="dialogue">${ACTE1.bulles.map((t) => replique(ACTE1.personnage, t)).join('')}</div>
       </details>`;
   },
   apres: (racine) => {
-    // Changer un bloc efface le signal d'erreur de sa colonne
+    // Changer un bloc efface le signal d'erreur de sa colonne, et déverrouille le bouton quand tout est choisi
     const formulaire = racine.querySelector('[data-form="defi"]');
     const surChangement = (ev) => {
       ev.target.closest('fieldset')?.querySelectorAll('.bloc.faux').forEach((b) => b.classList.remove('faux'));
-      racine.querySelector('[data-incomplet]')?.setAttribute('hidden', '');
+      const zone = racine.querySelector('[data-action="valider-defi"]');
+      if (zone) zone.innerHTML = boutonValider(Object.fromEntries(new FormData(formulaire)));
     };
     formulaire?.addEventListener('change', surChangement);
     return () => formulaire?.removeEventListener('change', surChangement);

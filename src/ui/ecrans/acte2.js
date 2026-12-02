@@ -2,9 +2,9 @@
  * Acte 2 : aller voir. 6 jetons, 6 postes ; observer ou interviewer ; trier chaque carte en fait ou opinion.
  */
 
-import { ACTE2, ACTE4, ACTES, PERSONNAGES, IDEES, INTERFACE } from '../../donnees/contenu.js';
-import { poste, infoAction, trisJustes } from '../../etat/selecteurs.js';
-import { esc, riche, ico, avatar, tete, hm, postit, legendePlan } from '../composants.js';
+import { ACTE2, ACTE4, ACTES, PERSONNAGES, IDEES, INTERFACE, VERROUS } from '../../donnees/contenu.js';
+import { poste, infoAction, trisJustes, postesVisites } from '../../etat/selecteurs.js';
+import { esc, riche, ico, avatar, tete, hm, postit, legendePlan, bouton } from '../composants.js';
 import { planSVG } from '../plan.js';
 import { mesuresCollectees, ideesTerrain } from '../storyboard.js';
 
@@ -103,9 +103,11 @@ export const terrain = {
     if (t.carte) feuille = feuilleCarte(etat);
     else if (t.poste) feuille = feuillePoste(etat, ui);
     const fini = t.jetons === 0 && !t.carte;
+    // Temps minimum (section 23.3) : on ne finit pas la visite avant d'avoir vu quelques postes
+    const vus = postesVisites(etat);
     const pied = t.carte ? '' : `<div class="pied">${fini
       ? `<button type="button" class="btn btn-role btn-plein" data-cmd="terminerVisite" data-autofocus>${esc(ACTE2.voirSituation)}${ico('fleche')}</button>`
-      : `<button type="button" class="btn btn-discret" data-cmd="terminerVisite">${esc(ACTE2.terminer)}</button>`}</div>`;
+      : bouton({ cmd: 'terminerVisite', classe: 'btn btn-discret', libelle: ACTE2.terminer, raison: vus < VERROUS.postesMin ? VERROUS.postesMinimum(vus, VERROUS.postesMin) : null })}</div>`;
     // À deux appareils, les relances s'affichent sur l'écran du coach (ecrans/attente.js), pas chez l'apprenant
     const relance = ACTE2.relancesCoach[t.tris.length % ACTE2.relancesCoach.length];
     const coinCoach = etat.mode === 'deux-appareils'

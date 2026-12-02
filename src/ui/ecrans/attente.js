@@ -3,24 +3,20 @@
  *
  * - Pendant que l'apprenant joue, le coach voit son écran en direct (bible, « Écran coach pendant l'acte 2 »),
  *   précédé de ce qu'il peut préparer ou demander : relances, grille de la condition cible, les 5 questions.
- * - Pendant que le coach questionne, l'apprenant voit la question posée et ce que dit son storyboard pour y
- *   répondre. Il ne voit pas l'écran du coach : les repères pour juger dévoileraient l'évaluation.
+ * - Pendant que le coach cherche la faille, l'apprenant voit ses réponses et les signalements du coach en direct, puis
+ *   les questions à lui répondre à voix haute. Il ne voit pas les repères du coach : ils dévoileraient l'évaluation.
  */
 
 import { DEUX_APPAREILS, ACTE2, ACTE3, ACTE4 } from '../../donnees/contenu.js';
-import { cycleCourant, analyserCible } from '../../etat/selecteurs.js';
-import { esc, riche, ico } from '../composants.js';
-import { reponsesApprenant } from './acte4.js';
+import { cycleCourant, analyserCible, relancesDuVerdict } from '../../etat/selecteurs.js';
+import { esc, riche, ico, insecable } from '../composants.js';
+import { reponsesApprenant, texteQuestion } from './acte4.js';
+import { mascotteEnScene, astuce } from '../mascotte.js';
 
 const A = DEUX_APPAREILS.attente;
 
 /** Les relances utiles une fois le résultat connu (choisies dans la banque de l'acte 4). */
 const RELANCES_RESULTAT = [4, 6, 0];
-
-const texteQuestion = (cycle, i) => (i === 1 && cycle.numero > 1 ? ACTE4.questions[i].texteApresCycle1 : ACTE4.questions[i].texte);
-
-/** Espace insécable avant « ? » et « : » : la ponctuation ne part jamais seule à la ligne. */
-const insecable = (texte) => String(texte).replace(/ ([?!:;»])/g, ' $1');
 
 function bandeau(role, titre, texte = '') {
   return `<div class="bandeau-tour role-${role}">
@@ -73,28 +69,37 @@ function coachRegarde(etat, ui, ecran) {
 // ---------------------------------------------------------------------------
 
 function apprenantAttend(etat) {
+  // Pendant que le coach juge le défi ou la cible, Pinpon fait la sieste et glisse une astuce (section 23.9)
   if (etat.phase === 'defi-coach') {
-    return `${bandeau('coach', A.tourCoach)}<p class="accroche">${esc(A.defiCoach)}</p>`;
+    return `${bandeau('coach', A.tourCoach)}<p class="accroche">${esc(A.defiCoach)}</p>
+      ${mascotteEnScene('sommeil', astuce(etat.defi.tentatives + 1))}`;
   }
   if (etat.phase === 'cible-coach') {
     return `${bandeau('coach', A.tourCoach)}
       <p class="accroche">${esc(A.cibleCoach)}</p>
-      <div class="apercu"><small>${esc(A.cibleProposee)}</small><p>${esc(analyserCible(etat.cible.choix)?.phrase ?? '')}</p></div>`;
+      <div class="apercu"><small>${esc(A.cibleProposee)}</small><p>${esc(analyserCible(etat.cible.choix)?.phrase ?? '')}</p></div>
+      ${mascotteEnScene('sommeil', astuce(etat.cible.tentatives + 3))}`;
   }
-  // Les 5 questions du coaching : celle qui est posée, et la réponse que porte le storyboard
+  // Coaching « Trouvez la faille » (section 23.6) : l'apprenant voit ses réponses, les signalements du coach en
+  // direct, puis les questions auxquelles il devra répondre à voix haute
   const cycle = cycleCourant(etat);
-  const q = cycle.coach.question;
-  const reponses = reponsesApprenant(etat, cycle);
-  const items = ACTE4.questions.map((_, i) => {
-    const texte = texteQuestion(cycle, i);
-    if (i < q) return `<li class="ok"><span>${esc(texte)}</span></li>`;
-    if (i > q) return `<li><span>${esc(texte)}</span></li>`;
-    return `<li class="ici" aria-current="step"><div><p class="q-texte">${esc(texte)}</p>
-      <div class="direct"><small>${esc(A.aide)}</small>${esc(reponses[i])}</div></div></li>`;
-  }).join('');
-  return `${bandeau('coach', A.tourCoach, `${ACTE4.coach.question(q + 1)} : ${texteQuestion(cycle, q)}`)}
-    <p class="consigne">${esc(A.coaching)}</p>
-    <ol class="questions">${items}</ol>`;
+  const v = cycle.coach.verdict;
+  const marques = v ? v.marques : cycle.coach.marques;
+  const items = reponsesApprenant(etat, cycle).map((reponse, i) => `<li class="reponse-coach lue ${marques.includes(i) ? 'marquee' : ''}">
+    <span class="rc-tete"><span class="rc-num" aria-hidden="true">${i + 1}</span><span class="rc-question">${esc(texteQuestion(cycle, i))}</span></span>
+    <span class="rc-reponse">${esc(insecable(reponse))}</span>
+    ${marques.includes(i) ? `<span class="rc-marque">${ico('alerte')}${esc(ACTE4.coach.signalee)}</span>` : ''}</li>`).join('');
+  let suite = '';
+  if (v?.decision === 'renvoyer') {
+    suite = `<section class="a-poser"><h2 class="etiquette">${esc(A.relances)}</h2>
+      <ul class="relances-voix grand">${relancesDuVerdict(v).map((r) => `<li>${ico('bulle')}${esc(insecable(r))}</li>`).join('')}</ul></section>`;
+  } else if (v) {
+    suite = `<div class="message message-ok" role="status">${ico('ouvert')}<p>${esc(A.feuVert)}</p></div>`;
+  }
+  return `${bandeau('coach', A.tourCoach, v ? '' : A.coaching)}
+    ${suite}
+    <h2 class="etiquette">${esc(A.vosReponses)}</h2>
+    <ol class="reponses-coach">${items}</ol>`;
 }
 
 /** L'écran de l'appareil qui attend son tour. */
