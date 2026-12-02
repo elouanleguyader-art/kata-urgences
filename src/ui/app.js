@@ -24,18 +24,20 @@ import { creerMagasinPartage } from '../etat/magasin-partage.js';
 import { reduire, etatInitial, VERSION } from '../etat/regles.js';
 import { creerCommandes } from '../etat/commandes.js';
 import {
-  roleRequis, acteCourant, cycleCourant, scoreCoach, questionCasReel, estimationCourante, deuxAppareils,
-  roleDeLAppareil, placeDeLAppareil, roleDeLaPlace, evenementAffiche,
+  roleRequis, acteCourant, cycleCourant, scoreCoach, questionCasReel, deuxAppareils,
+  roleDeLAppareil, placeDeLAppareil, roleDeLaPlace, evenementAffiche, equipe, nettoyerNom, defisEclair, defiEnCours,
 } from '../etat/selecteurs.js';
-import { reduireSalle, etatInitialSalle, VERSION_SALLE, suitLaSalle, retardSurLaSalle, DELAI_RATTRAPAGE } from '../etat/salle.js';
+import {
+  reduireSalle, etatInitialSalle, VERSION_SALLE, suitLaSalle, retardSurLaSalle, DELAI_RATTRAPAGE, evenementsAutoActifs,
+} from '../etat/salle.js';
 import {
   ACTES, ACTE1, ACTE2, ACTE3, ACTE4, ACTE5, INTERFACE, MENTION_FICTIVE, PERSONNAGES, DEUX_APPAREILS, RATTRAPAGE,
-  CONNEXION,
+  CONNEXION, DEFIS_ECLAIR, BAREME,
 } from '../donnees/contenu.js';
 import { ouvrirCanal, ouvrirCanalSalle, codeExiste, nouveauCode, NOM_RESEAU } from '../reseau/reseau.js';
 import { surveillerConnexion } from './connexion.js';
 import { identifiantAppareil, binomeMemorise, memoriserBinome, oublierBinome } from '../reseau/appareil.js';
-import { esc, ico, rail, mmss, avatar } from './composants.js';
+import { esc, ico, rail, mmss, avatar, blason, insecable } from './composants.js';
 import { storyboard } from './storyboard.js';
 import * as debut from './ecrans/debut.js';
 import * as acte1 from './ecrans/acte1.js';
@@ -47,6 +49,8 @@ import * as attente from './ecrans/attente.js';
 import * as evenement from './ecrans/evenement.js';
 import { fin } from './ecrans/fin.js';
 import { celebrer, idPartie } from './confettis.js';
+import { mascotte } from './mascotte.js';
+import { envolerPoints, envolerPostIt } from './effets.js';
 
 const parametres = new URLSearchParams(location.search);
 const appareil = identifiantAppareil();
@@ -71,6 +75,8 @@ const etatSalle = () => salle?.lire() ?? etatInitialSalle();
 const optionsCommandes = {
   varianteForcee: parametres.get('variante')?.toUpperCase() ?? null,
   session: () => etatSalle().session,
+  // L'animateur peut couper le tirage automatique des événements pour les binômes de sa session (section 23.4)
+  evenementsAuto: () => !suitLaSalle(etatSalle(), magasin.lire()) || evenementsAutoActifs(etatSalle()),
 };
 
 /** Le magasin branché : magasinSolo, ou celui du binôme rejoint (partagé entre deux appareils). */
@@ -113,12 +119,17 @@ const DERNIER_ACTE = 5;
 const ui = {
   roleAffiche: roleRequis(magasin.lire()),
   questionsPoste: null,
-  relance: null,
   criteres: new Set(),
   cleEcran: null,
   accueil: null, // { ecran: 'rejoindre' | 'complet', code, erreur, roles, partage }
   occupe: false,
   retard: null, // binôme en retard sur la salle : { vers, depuis, annonce, envoye }
+  attentes: {}, // écrans à lire : instant où leur bouton s'active, par clé d'écran
+  nomSaisi: null, // nom d'équipe en cours de frappe, pas encore envoyé (section 23.5)
+  defis: new Map(), // dernier résultat vu de chaque défi éclair : un défi qui vient d'être réussi est fêté (23.10)
+  scoreCoach: null, // dernier score de coach affiché : son évolution s'envole au-dessus de la jauge (23.11)
+  obstacles: null, // nombre d'obstacles déjà au storyboard : les nouveaux y filent en post-it (23.11)
+  evenementVu: null, // numéro de l'événement surprise affiché : Pinpon sursaute quand un nouveau arrive (23.9)
 };
 const mouvementReduit = matchMedia('(prefers-reduced-motion: reduce)');
 const outils = {
@@ -170,7 +181,7 @@ function entete(etat, role) {
     : `<span class="role role-neutre">${ico('personnes')}${esc(INTERFACE.role.binome)}</span>`;
   let jauges;
   if (acte === 5) jauges = ''; // le cas réel ne touche ni au moral ni au budget du service
-  else if (role === 'coach') jauges = `<span class="jauge">${esc(ACTE4.coach.score)} <strong>${scoreCoach(etat).score}</strong></span>`;
+  else if (role === 'coach') jauges = `<span class="jauge" data-jauge-coach>${esc(ACTE4.coach.score)} <strong>${scoreCoach(etat).score}</strong></span>`;
   else {
     jauges = `<span class="jauge" title="${esc(INTERFACE.moral)}">${ico('coeur')}<span class="visuellement-cache">${esc(INTERFACE.moral)}</span>
         <span class="niveau ${etat.moral < 30 ? 'bas' : ''}" aria-hidden="true"><span style="width:${etat.moral}%"></span></span><strong>${etat.moral}</strong></span>
@@ -183,11 +194,25 @@ function entete(etat, role) {
   const tableau = ((acte >= 2 && etat.phase !== 'simulation') || etat.phase === 'fin')
     ? `<button type="button" class="bouton-storyboard" data-cmd="ouvrirStoryboard" aria-label="${esc(INTERFACE.storyboard)}" title="${esc(INTERFACE.storyboard)}">${ico('tableau')}</button>`
     : '';
+  const defi = acte >= 1 && acte <= DERNIER_ACTE && etat.phase !== 'fin' ? defiEnCours(etat) : null;
   return `<header class="tete">
-    <div class="barre">${pastille}<span class="binome">${esc(etat.nom)}</span></div>
+    <div class="barre">${pastille}<span class="binome">${blason(equipe(etat), 'petit')}<span>${esc(etat.nom)}</span></span></div>
     ${acte >= 1 && acte <= DERNIER_ACTE ? rail(acte) : ''}
+    ${defi ? puceDefi(defi) : ''}
     <div class="jauges">${jauges}${chrono}${tableau}</div>
   </header>`;
+}
+
+/** Le défi éclair de l'acte ou du cycle en cours, sous le rail (section 23.10). */
+function puceDefi(d) {
+  const D = DEFIS_ECLAIR;
+  const [classe, icone, statut] = {
+    true: ['reussi', 'coche', D.reussi],
+    false: ['rate', 'croix', D.rate],
+    null: ['en-jeu', 'eclair', D.titre],
+  }[String(d.resultat)];
+  const points = d.resultat === null ? `<em>${esc(D.points(BAREME.defiEclair))}</em>` : '';
+  return `<p class="defi-eclair ${classe}" data-defi="${esc(d.id)}">${ico(icone)}<span><strong>${esc(statut)}</strong> ${esc(insecable(D.liste[d.id]))}</span>${points}</p>`;
 }
 
 /**
@@ -255,11 +280,6 @@ function rendre() {
   else if (mode === 'spectateur') cle = `spectateur|${cle}`;
   else if (mode === 'hors-binome') cle = 'hors-binome';
   const nouvelEcran = cle !== ui.cleEcran;
-  if (nouvelEcran) {
-    ui.relance = null;
-    ui.relancesOuvertes = false;
-  }
-
   // Mémoriser le focus et les défilements horizontaux avant de redessiner
   const actif = document.activeElement;
   const cleFocus = actif && racine.contains(actif) ? actif.dataset.focus || actif.id || null : null;
@@ -306,16 +326,22 @@ function rendre() {
   // des actions depuis un écran que ce joueur ne pilote pas
   const lancerApres = !ev && (mode === 'normal' || (mode === 'spectateur' && ecran.animeEnSpectateur));
   if (lancerApres && ecran.apres) nettoyer = ecran.apres(racine, etat, outils) ?? null;
+  armerAttentes();
   // Badge « Sang-froid » gagné pendant un événement surprise : confettis sur les deux appareils
   if (ev && evenement.gagneLeBadge(etat, ev)) celebrer(`${idPartie(etat)}|sang-froid`, { reduit: outils.reduit() });
 
   if (nouvelEcran) {
     window.scrollTo(0, 0);
+    // Nouvel écran : le contenu monte doucement (section 23.11), sauf si le système demande de réduire les animations
+    if (!outils.reduit()) racine.querySelector('#contenu')?.classList.add('entree');
     racine.querySelector('[data-titre]')?.focus({ preventScroll: true });
   } else {
     const cible = cleFocus && (racine.querySelector(`[data-focus="${cleFocus}"]`) || document.getElementById(cleFocus));
-    if (cible && !cible.disabled) cible.focus({ preventScroll: true });
-    else racine.querySelector('[data-autofocus]')?.focus({ preventScroll: true });
+    if (cible && !cible.disabled) {
+      cible.focus({ preventScroll: true });
+      // Champ de texte redessiné pendant la frappe (geste du partenaire) : le curseur revient en fin de texte
+      if (cible.matches('input[type="text"]')) cible.setSelectionRange(cible.value.length, cible.value.length);
+    } else racine.querySelector('[data-autofocus]')?.focus({ preventScroll: true });
   }
 }
 
@@ -324,17 +350,40 @@ function annoncer(texte) {
   setTimeout(() => { zoneAnnonce.textContent = texte; }, 60);
 }
 
-/** Annonces pour les lecteurs d'écran, sur les retours importants. */
+/**
+ * Annonces pour les lecteurs d'écran, sur les retours importants. Pinpon réagit aux mêmes moments (section 23.9) :
+ * sa bulle est décorative, l'information est toujours dans l'écran.
+ */
 function annoncerAction(etat, action) {
-  if (action.type === 'DEFI_PROPOSE') annoncer(etat.defi.reussi ? ACTE1.reussite : ACTE1.echec.texte);
+  if (action.type === 'DEFI_PROPOSE') {
+    annoncer(etat.defi.reussi ? ACTE1.reussite : ACTE1.echec.texte);
+    reagir(etat.defi.reussi ? 'joie' : 'inquiet');
+  }
   if (action.type === 'CARTE_TRIEE') {
     const t = etat.terrain.tris[etat.terrain.tris.length - 1];
     annoncer(t.juste ? ACTE2.bienVu : ACTE2.rate);
+    reagir(t.juste ? 'joie' : 'inquiet');
   }
-  if (action.type === 'COACH_DECIDE' || action.type === 'CIBLE_JUGEE') {
-    const cycle = cycleCourant(etat);
-    const renvoi = action.type === 'CIBLE_JUGEE' ? etat.cible.renvoi : cycle?.coach.renvoi;
-    if (action.decision !== 'valider' && renvoi) annoncer(`${ACTE4.renvoi} ${renvoi}`);
+  if (action.type === 'CIBLE_JUGEE' && action.decision !== 'valider' && etat.cible.renvoi) annoncer(`${ACTE4.renvoi} ${etat.cible.renvoi}`);
+  if (action.type === 'CIBLE_JUGEE' && etat.cible.validee) reagir('joie');
+  // Fin de la semaine simulée : Pinpon se réjouit d'une attente raccourcie, s'inquiète sinon
+  if (action.type === 'SIMULATION_VUE') {
+    const c = cycleCourant(etat);
+    if (c?.semaine) reagir(c.semaine.resultat.mediane < c.avant.mediane ? 'joie' : 'inquiet');
+  }
+  // Coaching de l'acte 4 : la mascotte réagit au verdict, les relances sont annoncées quand l'apprenant reprend la main
+  if (action.type === 'COACH_DECIDE') {
+    const v = cycleCourant(etat)?.coach.verdict;
+    if (v) reagir(v.manquees.length || (!v.trouvees.length && v.fausses.length) ? 'inquiet' : 'joie');
+  }
+  if (action.type === 'COACH_VERDICT_VU') {
+    const renvoi = cycleCourant(etat)?.coach.renvoi;
+    if (renvoi?.length) annoncer(`${ACTE4.renvoi} ${renvoi.join(' ')}`);
+  }
+  if (action.type === 'GOULOT_CHOISI' || action.type === 'DECISION_CHOISIE') {
+    const c = cycleCourant(etat)?.conclusion;
+    const juste = action.type === 'GOULOT_CHOISI' ? c?.goulotJuste : c?.decisionJuste;
+    if (c) reagir(juste ? 'joie' : 'inquiet');
   }
   if (action.type === 'RATTRAPAGE') {
     const actes = (etat.rattrapages ?? []).filter((r) => r.vers === action.jusqua).map((r) => r.acte);
@@ -344,6 +393,7 @@ function annoncerAction(etat, action) {
     const question = questionCasReel(etat);
     const reponse = etat.casReel.reponses[etat.casReel.question];
     annoncer(`${question.revelation} ${acte5.verdictCasReel(question, reponse)}`);
+    reagir(reponse.juste ? 'joie' : 'inquiet');
   }
 }
 
@@ -351,14 +401,23 @@ function annoncerAction(etat, action) {
 // Coup de pouce de Nadia et chrono indicatif
 // ---------------------------------------------------------------------------
 
-function afficherCoupDePouce(texte) {
+function afficherCoupDePouce(texte, acte) {
   zoneToast.innerHTML = `<div class="toast" role="status">${avatar('nadia')}<div><strong>${esc(INTERFACE.coupDePouce)}</strong><p>${esc(texte)}</p></div>
     <button type="button" class="fermer" data-fermer-toast aria-label="${esc(INTERFACE.fermer)}">${ico('croix')}</button></div>`;
+  zoneToast.dataset.acte = String(acte);
   clearTimeout(afficherCoupDePouce.minuterie);
-  afficherCoupDePouce.minuterie = setTimeout(() => { zoneToast.innerHTML = ''; }, 25000);
+  afficherCoupDePouce.minuterie = setTimeout(fermerCoupDePouce, 25000);
+}
+function fermerCoupDePouce() {
+  zoneToast.innerHTML = '';
+  delete zoneToast.dataset.acte;
+}
+/** Un coup de pouce ne survit pas à son acte : il disparaît dès le rideau de l'acte suivant. */
+function coupDePouceEchu(etat) {
+  if (zoneToast.dataset.acte && (Number(zoneToast.dataset.acte) !== etat.chrono.acte || etat.phase === 'rideau')) fermerCoupDePouce();
 }
 zoneToast.addEventListener('click', (ev) => {
-  if (ev.target.closest('[data-fermer-toast]')) zoneToast.innerHTML = '';
+  if (ev.target.closest('[data-fermer-toast]')) fermerCoupDePouce();
 });
 
 setInterval(() => {
@@ -434,6 +493,8 @@ function brancher(nouveau) {
   outils.commandes = commandes;
   ui.roleAffiche = roleRequis(magasin.lire());
   ui.cleEcran = null;
+  // Ce qui est déjà acquis en arrivant sur une partie (rechargement, binôme rejoint) n'est pas fêté une deuxième fois
+  noterAcquis(magasin.lire());
   desabonner = magasin.abonner(surChangement);
   rendre();
   synchroniserEvenements();
@@ -621,7 +682,12 @@ const COMMANDES = {
   reprendrePlace: (d) => enSerie(() => reprendrePlace(d.place)),
   quitterBinome: () => quitterBinome(),
   inverserRoles: () => envoyer('ROLES_INVERSES'),
-  autreNom: () => commandes.autreNom(),
+  autreNom: () => {
+    ui.nomSaisi = null;
+    return commandes.autreNom();
+  },
+  choisirEmbleme: (d) => envoyer('EMBLEME_CHOISI', { embleme: d.embleme }),
+  choisirCouleur: (d) => envoyer('COULEUR_CHOISIE', { couleur: d.couleur }),
   validerBinome: () => envoyer('BINOME_VALIDE'),
   tutorielSuivant: () => commandes.tutorielSuivant(),
   commencer: () => commandes.commencer(),
@@ -674,53 +740,25 @@ const COMMANDES = {
   ouvrirParking: () => envoyer('PARKING_OUVERT'),
   choisirCarte: (d) => envoyer('CARTE_CHOISIE', { carte: d.carte }),
   solliciterCoach: () => envoyer('COACH_SOLLICITE'),
-  questionSuivante: () => envoyer('QUESTION_SUIVANTE'),
-  choisirRelance: (d) => {
-    const i = Number(d.relance);
-    ui.relance = ui.relance === i ? null : i;
-    rendre();
-  },
-  renvoyer: () => {
-    if (ui.relance === null) {
-      // Il faut d'abord choisir la question à poser : on ouvre la liste des relances
-      ui.relancesOuvertes = true;
-      rendre();
-      racine.querySelector('[data-cmd="choisirRelance"]')?.focus();
-      return;
-    }
-    const question = ACTE4.relances[ui.relance];
-    ui.relance = null;
-    ui.relancesOuvertes = false;
-    envoyer('COACH_DECIDE', { decision: 'renvoyer', question });
-  },
-  deverrouiller: () => envoyer('COACH_DECIDE', { decision: 'valider' }),
+  // Coaching « Trouvez la faille » (section 23.6)
+  marquerFaille: (d) => envoyer('FAILLE_MARQUEE', { question: Number(d.question) }),
+  coachValider: () => envoyer('COACH_DECIDE', { decision: 'valider' }),
+  coachRenvoyer: () => envoyer('COACH_DECIDE', { decision: 'renvoyer' }),
+  verdictVu: () => envoyer('COACH_VERDICT_VU'),
   solution: () => commandes.donnerSolution(),
   lancer: () => commandes.lancerSemaine(),
   resultatVu: () => envoyer('SIMULATION_VUE'),
   conclure: () => envoyer('RESULTAT_VU'),
-  choisirConclusion: (d) => envoyer('CONCLUSION_CHOISIE', { choix: d.choix }),
+  // Conclusion tirée des données (section 23.7)
+  choisirGoulot: (d) => envoyer('GOULOT_CHOISI', { etape: d.etape }),
+  choisirDecision: (d) => envoyer('DECISION_CHOISIE', { decision: d.decision }),
   revenir: () => envoyer('RETOUR_ARRIERE'),
-  cycleSuivant: () => {
-    const note = racine.querySelector('[data-note]');
-    if (note) envoyer('NOTE_ECRITE', { texte: note.value });
-    commandes.terminerCycle();
-  },
-  echangeVu: () => envoyer('ECHANGE_VU'),
+  cycleSuivant: () => commandes.terminerCycle(),
+  echangeVu: () => commandes.echangeVu(),
   criseVue: () => envoyer('CRISE_VUE'),
   // Acte 5
   casCommencer: () => envoyer('CAS_COMMENCE'),
-  ajusterEstimation: (d) => {
-    const question = questionCasReel(magasin.lire());
-    if (!question) return;
-    const curseur = racine.querySelector('#curseur-cas');
-    const actuelle = curseur ? Number(curseur.value) : estimationCourante(magasin.lire(), question);
-    envoyer('ESTIMATION_REGLEE', { valeur: actuelle + Number(d.sens) * question.pas });
-  },
-  repondreCurseur: () => {
-    const curseur = racine.querySelector('#curseur-cas');
-    envoyer('CAS_REPONDU', { valeur: curseur ? Number(curseur.value) : null });
-  },
-  repondreVraiFaux: (d) => envoyer('CAS_REPONDU', { valeur: d.reponse }),
+  repondreChoix: (d) => envoyer('CAS_REPONDU', { valeur: Number(d.reponse) }),
   casSuivant: () => envoyer('CAS_SUIVANT'),
   casTerminer: () => commandes.horodater('CAS_TERMINE'),
   // Événements surprise
@@ -749,6 +787,12 @@ const COMMANDES = {
 };
 
 const FORMULAIRES = {
+  // Entrée dans le champ du nom d'équipe : le nom part (le réducteur ignore un nom inchangé)
+  nomEquipe: (donnees, formulaire) => {
+    formulaire.querySelector('input')?.blur();
+    ui.nomSaisi = null;
+    if (nettoyerNom(donnees.nom)) envoyer('NOM_CHANGE', { nom: donnees.nom });
+  },
   defi: (choix, formulaire) => {
     const complet = ACTE1.colonnes.every((col) => choix[col.id]);
     if (!complet) {
@@ -772,9 +816,129 @@ const FORMULAIRES = {
 /** Les commandes peuvent être asynchrones (deux appareils) : une erreur est signalée, jamais avalée. */
 const executer = (tache) => Promise.resolve().then(tache).catch((erreur) => console.error(erreur));
 
+/** La mascotte réagit aux moments forts de la partie (ui/mascotte.js). */
+function reagir(humeur, texte) {
+  mascotte.reagir(humeur, { reduit: outils.reduit(), ...(texte ? { texte } : {}) });
+}
+
+// ---------------------------------------------------------------------------
+// Défis éclair et petites animations (sections 23.10 et 23.11)
+// ---------------------------------------------------------------------------
+
+/** Ce qui est déjà acquis sur cette partie : seuls les changements qui suivent sont fêtés ou animés. */
+function noterAcquis(etat) {
+  ui.defis = new Map(defisEclair(etat).map((d) => [d.id, d.resultat]));
+  ui.scoreCoach = scoreCoach(etat).score;
+  ui.obstacles = Object.keys(etat.obstacles ?? {}).length;
+  ui.evenementVu = evenementAffiche(etat)?.numero ?? null;
+}
+
+/** Actions qui changent de partie : rien à fêter, on repart de ce qui est acquis. */
+const NOUVELLE_PARTIE = ['RECOMMENCER', 'PARTIE_CREEE', 'BINOME_CREE'];
+
+/**
+ * Après chaque nouvel état, sur les deux appareils :
+ * - un défi éclair qui vient d'être réussi : confettis, Pinpon en fête, « +5 » au-dessus du défi, annonce ;
+ *   un défi manqué est seulement annoncé (le rattrapage d'un binôme en retard n'est pas annoncé) ;
+ * - le score de coach qui bouge : « +15 » ou « −10 » au-dessus de la jauge ;
+ * - de nouveaux obstacles au storyboard : des post-it filent vers son bouton (plus tard s'il est caché, pendant la
+ *   semaine simulée) ;
+ * - un nouvel événement surprise à l'écran : Pinpon sursaute.
+ */
+function suivreEffets(etat, action) {
+  if (NOUVELLE_PARTIE.includes(action.type)) {
+    noterAcquis(etat);
+    return;
+  }
+  const reduit = outils.reduit();
+  // Un événement surprise s'affiche (lancé par l'animateur ou tiré au début d'un cycle) : Pinpon sursaute
+  const ev = evenementAffiche(etat);
+  if (ev && ev.numero !== ui.evenementVu) reagir('surprise');
+  ui.evenementVu = ev?.numero ?? null;
+
+  const D = DEFIS_ECLAIR;
+  for (const d of defisEclair(etat)) {
+    const avant = ui.defis.get(d.id) ?? null;
+    ui.defis.set(d.id, d.resultat);
+    if (avant !== null || d.resultat === null || action.type === 'RATTRAPAGE') continue;
+    const texte = D.liste[d.id];
+    if (d.resultat) {
+      celebrer(`${idPartie(etat)}|eclair-${d.id}`, { reduit });
+      reagir('fete', D.reussi);
+      const puce = racine.querySelector(`.defi-eclair[data-defi="${d.id}"]`);
+      if (puce && !reduit) puce.classList.add('vient');
+      envolerPoints(D.points(BAREME.defiEclair), puce, { reduit });
+      // Après l'annonce de l'action elle-même (annoncerAction), pour ne pas l'écraser
+      setTimeout(() => annoncer(`${D.reussi} ${texte} ${D.points(BAREME.defiEclair)}`), 1500);
+    } else setTimeout(() => annoncer(`${D.rate} : ${texte}`), 1500);
+  }
+
+  const score = scoreCoach(etat).score;
+  if (ui.scoreCoach !== null && score !== ui.scoreCoach) {
+    const ecart = score - ui.scoreCoach;
+    envolerPoints(`${ecart > 0 ? '+' : '−'}${Math.abs(ecart)}`, racine.querySelector('[data-jauge-coach]'), { reduit, negatif: ecart < 0 });
+  }
+  ui.scoreCoach = score;
+
+  const obstacles = Object.keys(etat.obstacles ?? {}).length;
+  const bouton = racine.querySelector('.bouton-storyboard');
+  if (obstacles < ui.obstacles) ui.obstacles = obstacles;
+  else if (obstacles > ui.obstacles && bouton) {
+    envolerPostIt(bouton, { reduit, nombre: obstacles - ui.obstacles });
+    ui.obstacles = obstacles;
+  }
+}
+
+/** Une action verrouillée touchée quand même : le bouton tremble, la raison s'allume et elle est annoncée. */
+function refuser(el) {
+  el.classList.remove('refus');
+  void el.offsetWidth; // relance l'animation
+  el.classList.add('refus');
+  const raison = el.dataset.raison ?? (el.dataset.attente ? INTERFACE.lisezDabord : '');
+  const ligne = el.getAttribute('aria-describedby') ? document.getElementById(el.getAttribute('aria-describedby')) : null;
+  if (ligne) {
+    ligne.classList.remove('vive');
+    void ligne.offsetWidth;
+    ligne.classList.add('vive');
+  }
+  if (raison) annoncer(raison);
+  reagir('refus');
+}
+
+/**
+ * Boutons des écrans à lire (composants.js, bouton avec attente) : ils s'activent après un temps minimum, compté
+ * depuis la première apparition de l'écran sur cet appareil. Un nouveau dessin ne remet pas le compteur à zéro.
+ */
+function armerAttentes() {
+  racine.querySelectorAll('[data-attente]').forEach((el) => {
+    const cle = el.dataset.attenteCle;
+    const ms = Number(el.dataset.attente);
+    ui.attentes[cle] ??= Date.now() + ms;
+    const reste = ui.attentes[cle] - Date.now();
+    el.style.setProperty('--attente', `${ms}ms`);
+    el.style.setProperty('--ecoule', `${Math.max(0, ms - reste)}ms`);
+    if (reste <= 0) {
+      el.removeAttribute('aria-disabled');
+      return;
+    }
+    setTimeout(() => {
+      const actuel = racine.querySelector(`[data-attente-cle="${CSS.escape(cle)}"]`);
+      if (!actuel) return;
+      actuel.removeAttribute('aria-disabled');
+      actuel.classList.add('pret');
+    }, reste);
+  });
+}
+
 racine.addEventListener('click', (ev) => {
+  const verrou = ev.target.closest('[aria-disabled="true"]');
+  if (verrou && racine.contains(verrou)) {
+    ev.preventDefault();
+    refuser(verrou);
+    return;
+  }
   const el = ev.target.closest('[data-cmd]');
-  if (!el || !racine.contains(el) || el.disabled || el.getAttribute('aria-disabled') === 'true') return;
+  if (!el || !racine.contains(el) || el.disabled) return;
   if (el.closest('[inert]')) return;
   const commande = COMMANDES[el.dataset.cmd];
   if (!commande) return;
@@ -801,14 +965,16 @@ racine.addEventListener('submit', (ev) => {
 
 /**
  * À chaque nouvel état (geste de ce joueur ou de son partenaire).
- * Le coup de pouce ne redessine pas : à deux appareils, il arrive aussi pendant que l'autre écrit sa note.
- * La note libre ne redessine que chez le partenaire (pour ne pas gêner celui qui écrit).
+ * Le coup de pouce ne redessine pas : il s'affiche par-dessus l'écran, sans perdre ce qui est en cours de saisie.
  */
-function surChangement(etat, action, { distant = false } = {}) {
-  const redessiner = action.type === 'COUP_DE_POUCE' ? false : action.type === 'NOTE_ECRITE' ? distant : true;
-  if (redessiner) rendre();
-  if (action.type === 'COUP_DE_POUCE' && ACTES[action.acte]?.coupDePouce) afficherCoupDePouce(ACTES[action.acte].coupDePouce);
+function surChangement(etat, action) {
+  if (action.type !== 'COUP_DE_POUCE') rendre();
+  coupDePouceEchu(etat);
+  if (action.type === 'COUP_DE_POUCE' && action.acte === etat.chrono.acte && etat.phase !== 'rideau' && ACTES[action.acte]?.coupDePouce) {
+    afficherCoupDePouce(ACTES[action.acte].coupDePouce, action.acte);
+  }
   annoncerAction(etat, action);
+  suivreEffets(etat, action);
   // En arrivant à l'acte 4, le binôme reçoit les événements déjà déclenchés
   if (['RIDEAU_FINI', 'CIBLE_JUGEE', 'RATTRAPAGE'].includes(action.type)) synchroniserEvenements();
 }

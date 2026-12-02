@@ -14,7 +14,28 @@ export const riche = (texte) => esc(texte).replace(/\*\*(.+?)\*\*/g, '<strong>$1
 
 export const ico = (nom, classe = '') => `<svg class="ico ${classe}" aria-hidden="true" focusable="false"><use href="#i-${nom}"/></svg>`;
 
+/**
+ * Blason de l'équipe (section 23.5) : son emblème sur un rond de sa couleur. Décoratif : le nom de l'équipe est
+ * toujours écrit à côté. Accepte l'équipe calculée par selecteurs.equipe(), ou { embleme, couleur } du classement.
+ */
+export function blason(eq, classe = '') {
+  const signe = eq?.embleme?.signe ?? eq?.embleme ?? '';
+  const fond = eq?.couleur?.valeur ?? eq?.couleur ?? '#1B2340';
+  return `<span class="blason ${classe}" style="--equipe: ${esc(fond)}" aria-hidden="true">${esc(signe)}</span>`;
+}
+
 const INSECABLE = ' ';
+
+/**
+ * Espaces insécables là où une coupure de ligne gênerait : avant « ? ! : ; » et », après «, dans « 2 h 50 »,
+ * « ≤ 2 h », « 45 min ». À appliquer avant esc().
+ */
+export const insecable = (texte) => String(texte)
+  .replace(/ ([?!:;»])/g, `${INSECABLE}$1`)
+  .replace(/« /g, `«${INSECABLE}`)
+  .replace(/(\d) h (\d)/g, `$1${INSECABLE}h${INSECABLE}$2`)
+  .replace(/([≤≥]) (\d)/g, `$1${INSECABLE}$2`)
+  .replace(/(\d) (min|k€|%)/g, `$1${INSECABLE}$2`);
 
 /** 205 → « 3 h 25 » (espaces insécables : la durée ne se coupe jamais en fin de ligne). */
 export function hm(minutes) {
@@ -48,6 +69,26 @@ export function replique(id, contenu, { brut = false } = {}) {
   const p = PERSONNAGES[id];
   const corps = brut ? contenu : `<p>${riche(contenu)}</p>`;
   return `<figure class="replique">${avatar(id)}<div class="bulle"><figcaption>${esc(p.nom)}</figcaption>${corps}</div></figure>`;
+}
+
+/**
+ * Un bouton d'action qui reste visible même quand l'action est impossible (cahier des charges, section 23.3) :
+ * - raison : l'action est verrouillée. Le bouton garde sa place, avec un cadenas, et la raison est écrite dessous.
+ *   S'il est touché quand même, il tremble et la raison est annoncée (app.js, refuser) ;
+ * - attente : { cle, ms } → écran à lire. Le bouton se remplit pendant ms avant de s'activer (app.js, armerAttentes).
+ * Le bouton reste un vrai bouton (aria-disabled plutôt que disabled) : il reçoit le focus et le clic.
+ */
+export function bouton({
+  libelle, cmd = null, type = 'button', classe = 'btn btn-role btn-plein', icone = null, fin = null, raison = null,
+  attente = null, attributs = '',
+}) {
+  const verrou = Boolean(raison);
+  const id = `raison-${cmd ?? type}`;
+  const etat = verrou
+    ? `aria-disabled="true" data-raison="${esc(raison)}" aria-describedby="${id}"`
+    : attente ? `aria-disabled="true" data-attente="${attente.ms}" data-attente-cle="${esc(attente.cle)}"` : '';
+  const debut = verrou ? ico('cadenas') : icone ? ico(icone) : '';
+  return `<button type="${type}" class="${classe}" ${cmd ? `data-cmd="${cmd}"` : ''} ${etat} ${attributs}>${debut}<span>${esc(libelle)}</span>${fin ? ico(fin) : ''}</button>${verrou ? `<p class="raison-verrou" id="${id}">${esc(raison)}</p>` : ''}`;
 }
 
 /** En-tête d'écran : le titre reçoit le focus quand l'écran change. */

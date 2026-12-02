@@ -3,8 +3,8 @@
  * Il se remplit tout seul au fil de la partie, comme un tableau Kata avec ses post-its.
  */
 
-import { INTERFACE, ACTE2, ACTE4, ORDRE_POSTES, IDEES, PERSONNAGES, CARTES_TEXTES, REORGANISER, CONCLUSIONS, ETAPES } from '../donnees/contenu.js';
-import { poste, parking, analyserCible, typeResultat, attentesPrincipales, ID_REORGANISER } from '../etat/selecteurs.js';
+import { INTERFACE, ACTE2, ACTE4, ORDRE_POSTES, IDEES, PERSONNAGES, CARTES_TEXTES, REORGANISER, ETAPES } from '../donnees/contenu.js';
+import { poste, parking, analyserCible, goulots, attentesPrincipales, ID_REORGANISER } from '../etat/selecteurs.js';
 import { esc, hm, duree, postit, ico } from './composants.js';
 
 export function mesuresCollectees(etat) {
@@ -40,13 +40,21 @@ function titreCarte(id) {
   return id === ID_REORGANISER ? REORGANISER.titre : CARTES_TEXTES[id].titre;
 }
 
+/**
+ * Colonne « Appris » : la décision prise, puis le goulot révélé par la mesure (section 23.7). C'est le vrai goulot
+ * qui s'inscrit, même si l'équipe s'est trompée : le jeu l'a corrigée sur l'écran de conclusion.
+ */
+function appris(c) {
+  if (!c.conclusion?.decision) return '';
+  const goulot = ACTE4.conclusion.goulot.note(ETAPES[goulots(c.semaine.resultat)[0]]);
+  return `${ACTE4.conclusion.decision.retenu[c.conclusion.decision]} ${goulot}`;
+}
+
 function tableExperiences(etat) {
   const lignes = etat.cycles.filter((c) => c.semaine).map((c) => {
-    const type = typeResultat(c);
-    const appris = c.conclusion ? CONCLUSIONS[type][c.conclusion.choix] : '';
-    const note = c.note?.trim() ? `<br><em>${esc(c.note.trim())}</em>` : '';
+    const lecon = appris(c);
     return `<tr><td class="chiffre">${c.numero}</td><td>${esc(c.obstacle)}</td><td>${esc(titreCarte(c.carte))}${c.retour ? ` (${esc(ACTE4.reponses.retourArriere.toLowerCase())})` : ''}</td>
-      <td class="chiffre">${hm(c.prediction)}</td><td class="chiffre">${hm(c.semaine.resultat.mediane)}</td><td>${esc(appris)}${note}</td></tr>`;
+      <td class="chiffre">${hm(c.prediction)}</td><td class="chiffre">${hm(c.semaine.resultat.mediane)}</td><td>${esc(lecon)}</td></tr>`;
   });
   if (!lignes.length) return `<p class="texte-court">${esc(INTERFACE.storyboardSections.aucuneExperience)}</p>`;
   const tetes = INTERFACE.storyboardSections.colonnes.map((c) => `<th scope="col">${esc(c)}</th>`).join('');
