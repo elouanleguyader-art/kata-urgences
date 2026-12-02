@@ -13,7 +13,7 @@
  */
 
 import { creerMagasinPartage, lireEtatDocument } from '../etat/magasin-partage.js';
-import { reduireSalle, etatInitialSalle, VERSION_SALLE, ACTE_BILAN, calculerBilan } from '../etat/salle.js';
+import { reduireSalle, etatInitialSalle, VERSION_SALLE, ACTE_BILAN, calculerBilan, evenementsAutoActifs } from '../etat/salle.js';
 import { VERSION } from '../etat/regles.js';
 import { ANIMATEUR, ACTES, CONNEXION } from '../donnees/contenu.js';
 import { ouvrirCanalSalle, suivreBinomes, NOM_RESEAU } from '../reseau/reseau.js';
@@ -102,7 +102,9 @@ function rendre() {
     html = vues.debat(s, { maintenant });
     cle = 'debat';
   } else if (s.acte === ACTE_BILAN) {
-    html = vues.bilan(s, liste, { maintenant, son: sonActif() });
+    // Le podium s'anime depuis la première arrivée sur le bilan (ou le retour depuis les questions de débat)
+    if (ui.cle !== 'bilan') ui.podiumDepuis = maintenant;
+    html = vues.bilan(s, liste, { maintenant, son: sonActif(), depuis: ui.podiumDepuis ?? maintenant });
     cle = 'bilan';
   } else {
     html = vues.tableau(s, liste, { maintenant, son: sonActif(), adresse: adresseJeu, qr: qrJeu, local: adresseLocale });
@@ -173,7 +175,7 @@ function montrerAnnonce(annonce, dureeMs = null) {
 function ecrireBilan() {
   const s = salle.lire();
   if (s.acte !== ACTE_BILAN) return;
-  const bilan = calculerBilan(binomesDeLaSession());
+  const bilan = calculerBilan(binomesDeLaSession(), s);
   if (JSON.stringify(bilan) === JSON.stringify(s.bilan)) return;
   salle.envoyer({ type: 'BILAN_MIS_A_JOUR', bilan }).catch((erreur) => console.error(erreur));
 }
@@ -212,6 +214,13 @@ const COMMANDES = {
     jingleEvenement();
     montrerAnnonce({ type: 'evenement', evenement }, 12000);
     annoncer(titre);
+  },
+  /** Masque (ou réaffiche) le nom d'une équipe sur l'écran de la salle et au classement (section 23.5). */
+  masquerNom: (d) => salle.envoyer({ type: 'NOM_MASQUE', code: d.code, masque: d.masque === 'true' }),
+  /** Coupe ou rétablit le tirage automatique des événements chez les binômes (section 23.4). */
+  evenementsAuto: () => {
+    const s = salle.lire();
+    return salle.envoyer({ type: 'EVENEMENTS_AUTO_REGLES', actif: !evenementsAutoActifs(s) });
   },
   fermerAnnonce: () => {
     ui.annonce = null;

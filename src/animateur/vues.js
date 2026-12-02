@@ -3,10 +3,15 @@
  * Mise en page de la maquette validée (maquette/index.html, « L'écran projeté »), en 1280 × 720.
  */
 
-import { ACTES, ANIMATEUR, CONNEXION, EVENEMENTS_TEXTES, OBSTACLES_TEXTES, QUESTIONS_DEBAT } from '../donnees/contenu.js';
-import { evenementAffiche, binomeComplet, cycleCourant } from '../etat/selecteurs.js';
-import { ACTE_BILAN, ACTE_EVENEMENTS, defiCollectif, classement, chiffresDeLaSalle, retardSurLaSalle } from '../etat/salle.js';
-import { esc, ico, hm, duree, mmss } from '../ui/composants.js';
+import {
+  ACTES, ANIMATEUR, CONNEXION, EVENEMENTS_TEXTES, OBSTACLES_TEXTES, QUESTIONS_DEBAT, AVERTISSEMENT_LIEU,
+} from '../donnees/contenu.js';
+import { evenementAffiche, binomeComplet, cycleCourant, equipe } from '../etat/selecteurs.js';
+import {
+  ACTE_BILAN, ACTE_EVENEMENTS, defiCollectif, classement, chiffresDeLaSalle, retardSurLaSalle, evenementsAutoActifs,
+  nomPourLaSalle,
+} from '../etat/salle.js';
+import { esc, ico, hm, duree, mmss, blason } from '../ui/composants.js';
 
 const A = ANIMATEUR;
 /** Au-delà de 2 minutes sans aucun geste, un binôme est signalé « bloqué » (maquette). AJOUT */
@@ -61,6 +66,7 @@ function pilotage(salle, nombre, { son }) {
     ${lancer}${bilan}
     <div class="pilotage-bas">
       <button type="button" class="btn-petit" data-cmd="son" data-focus="son" aria-pressed="${son}">${ico(son ? 'son' : 'muet')}${esc(son ? A.son.actif : A.son.coupe)}</button>
+      <button type="button" class="btn-petit" data-cmd="evenementsAuto" data-focus="evenements-auto" aria-pressed="${evenementsAutoActifs(salle)}" title="${esc(A.evenementsAuto.aide)}">${ico(evenementsAutoActifs(salle) ? 'alerte' : 'croix')}${esc(evenementsAutoActifs(salle) ? A.evenementsAuto.actifs : A.evenementsAuto.coupes)}</button>
       <button type="button" class="btn-petit" data-cmd="fermer">${ico('croix')}${esc(A.fermer)}</button>
     </div>
   </section>`;
@@ -134,8 +140,13 @@ function carteBinome(b, salle, maintenant) {
   const pied = etat.variante
     ? `<div class="b-pied"><span class="jauge">${ico('coeur')}<span class="niveau ${etat.moral < 30 ? 'bas' : ''}"><span style="width:${etat.moral}%"></span></span></span><span>${etat.budget} k€</span></div>`
     : '';
-  return `<article class="b ${s.alerte ? 'alerte' : ''}" data-statut="${s.type}" data-binome="${esc(b.code)}">
-    <h2>${esc(etat.nom)}</h2>
+  const eq = equipe(etat);
+  const masque = Boolean(salle.masques?.[b.code]);
+  const basculer = `<button type="button" class="b-masquer" data-cmd="masquerNom" data-code="${esc(b.code)}" data-masque="${!masque}"
+    data-focus="masquer-${esc(b.code)}" aria-pressed="${masque}" title="${esc(masque ? A.masque.afficher : A.masque.masquer)}"
+    aria-label="${esc(`${masque ? A.masque.afficher : A.masque.masquer} : ${masque ? A.masque.equipe(b.code) : etat.nom}`)}">${ico(masque ? 'oeil-barre' : 'oeil')}</button>`;
+  return `<article class="b ${s.alerte ? 'alerte' : ''}" data-statut="${s.type}" data-binome="${esc(b.code)}" style="--equipe: ${eq.couleur.valeur}">
+    <h2>${blason(eq)}<span class="nom-equipe">${esc(nomPourLaSalle(salle, b.code, etat))}</span>${basculer}</h2>
     <span class="etat etat-${s.type}">${ico(s.icone)}${esc(s.texte)}</span>
     ${indicateur}
     ${pied}
@@ -184,11 +195,14 @@ function chiffres(etats, nombre = 3) {
   return `<section class="panneau"><h2>${esc(A.stats.titre)}</h2>${corps}</section>`;
 }
 
-function podiumCourt(binomes) {
-  const top = classement(binomes).slice(0, 3);
+/** Une ligne de classement : rang, blason et nom de l'équipe (masqué par l'animateur s'il l'a demandé). */
+const ligneClassement = (c, i, points) => `<li><span class="rang">${i + 1}</span>${blason(c)}<span class="nom-equipe">${esc(c.nom)}</span><span class="pts">${points}</span></li>`;
+
+function podiumCourt(binomes, salle) {
+  const top = classement(binomes, salle).slice(0, 3);
   if (!top.length) return '';
   return `<section class="panneau"><h2>${esc(A.classement.titre)}</h2>
-    <ol class="podium">${top.map((c, i) => `<li><span class="rang">${i + 1}</span>${esc(c.nom)}<span class="pts">${c.total}</span></li>`).join('')}</ol>
+    <ol class="podium">${top.map((c, i) => ligneClassement(c, i, c.total)).join('')}</ol>
   </section>`;
 }
 
@@ -204,6 +218,7 @@ export function accueil(adresse, { enLigne = false } = {}) {
     <p class="adresse"><small>${esc(A.adresse)}</small><strong>${esc(adresse)}</strong></p>
     ${enLigne ? '' : `<p class="note">${esc(A.noteLocal)}</p>`}
     <button type="button" class="btn-lancer" data-cmd="ouvrir" data-autofocus>${ico('play')}${esc(A.ouvrir)}</button>
+    <p class="note avertissement-lieu">${esc(AVERTISSEMENT_LIEU)}</p>
   </div>`;
 }
 
@@ -237,8 +252,8 @@ function scanner(qr, local) {
 export function tableau(salle, binomes, { maintenant, son, adresse, qr = '', local = false }) {
   const etats = binomes.map((b) => b.etat);
   const droite = salle.acte === ACTE_EVENEMENTS
-    ? `${evenements(salle)}${podiumCourt(binomes)}`
-    : `${chiffres(etats)}${salle.acte > ACTE_EVENEMENTS ? podiumCourt(binomes) : ''}`;
+    ? `${evenements(salle)}${podiumCourt(binomes, salle)}`
+    : `${chiffres(etats)}${salle.acte > ACTE_EVENEMENTS ? podiumCourt(binomes, salle) : ''}`;
   return `<div class="proj">
     ${entete(salle, maintenant)}
     <div class="proj-gauche">
@@ -249,20 +264,28 @@ export function tableau(salle, binomes, { maintenant, son, adresse, qr = '', loc
   </div>`;
 }
 
-export function bilan(salle, binomes, { maintenant, son }) {
-  const liste = classement(binomes);
+/**
+ * Le bilan et son podium animé (section 23.11) : les marches montent de la 3e à la 1re, chaque équipe arrive sur la
+ * sienne, puis l'étoile et les rayons du vainqueur. depuis : instant de la première arrivée sur le bilan. L'écran se
+ * redessine (toutes les 15 s, à chaque binôme qui change) : l'animation reprend là où elle en était au lieu de
+ * repartir de zéro (délais négatifs, --deja).
+ */
+export function bilan(salle, binomes, { maintenant, son, depuis = maintenant }) {
+  const liste = classement(binomes, salle);
+  const etoile = '<svg class="etoile-podium" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9Z"/></svg>';
   const marches = [1, 0, 2].map((i) => {
     const c = liste[i];
     if (!c) return '<li class="marche vide"></li>';
-    return `<li class="marche marche-${i + 1}" style="--rang: ${i}">
-      <span class="marche-nom">${esc(c.nom)}</span><span class="marche-pts">${c.total} ${esc(A.classement.points)}</span>
+    return `<li class="marche marche-${i + 1}" style="--rang: ${i}; --equipe: ${esc(c.couleur)}">
+      ${i === 0 ? etoile : ''}${blason(c, 'grand')}<span class="marche-nom">${esc(c.nom)}</span><span class="marche-pts">${c.total} ${esc(A.classement.points)}</span>
       <span class="marche-socle">${i + 1}</span></li>`;
   }).join('');
-  const tous = liste.map((c, i) => `<li><span class="rang">${i + 1}</span>${esc(c.nom)}<span class="pts">${c.fini ? c.total : `${c.total} · ${esc(A.bilan.enCours)}`}</span></li>`).join('');
+  const deja = Math.max(0, Math.round(maintenant - depuis));
+  const tous = liste.map((c, i) => ligneClassement(c, i, c.fini ? c.total : `${c.total} · ${esc(A.bilan.enCours)}`)).join('');
   return `<div class="proj">
     ${entete(salle, maintenant)}
     <div class="proj-gauche bilan-gauche">
-      <section class="podium-grand" aria-label="${esc(A.bilan.podium)}"><ol>${marches}</ol></section>
+      <section class="podium-grand" aria-label="${esc(A.bilan.podium)}" style="--deja: ${deja}ms"><ol>${marches}</ol></section>
       ${collectif(binomes.map((b) => b.etat))}
     </div>
     <aside class="cote">${pilotage(salle, binomes.length, { son })}
