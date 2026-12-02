@@ -6,22 +6,27 @@
  * (resultat, depart, crise) sont fournis par l'action. Les mêmes actions rejouées donnent la même partie.
  */
 
-import { ACTE1, ACTE2, ACTE3, ACTE5, TUTORIEL, ORDRE_POSTES, EVENEMENTS_TEXTES, BAREME } from '../donnees/contenu.js';
-import { VARIANTES, OBSTACLES, DEPART, EVENEMENTS } from '../donnees/scenario.js';
+import { ACTE1, ACTE2, ACTE3, ACTE5, TUTORIEL, ORDRE_POSTES, EVENEMENTS_TEXTES, BAREME, ETAPES } from '../donnees/contenu.js';
+import { VARIANTES, OBSTACLES, DEPART, EVENEMENTS, numeroEvenementAuto } from '../donnees/scenario.js';
 import {
-  ID_REORGANISER, infoAction, cycleCourant, decrireCarte, cartesPourObstacle, preparerSemaine, erreurExperience,
-  analyserCible, cibleAtteinte, peutRevenir, bornesPrediction, questionCasReel, casReelRevele, bornerEstimation,
-  estimationCourante, reponseJuste,
+  ID_REORGANISER, infoAction, cycleCourant, decrireCarte, cartesPourObstacle, preparerSemaine,
+  analyserCible, cibleAtteinte, peutRevenir, bornesPrediction, questionCasReel, casReelRevele,
+  reponseJuste, visiteTerminable, nettoyerNom, embleme, couleur, faillesCoaching, jugerCoaching,
+  goulots, decisionsJustes, relancesDuVerdict,
 } from './selecteurs.js';
 
-export const VERSION = 3;
+/**
+ * Version de la forme de l'état : une partie enregistrée avec une autre version est ignorée.
+ * 4 (02/12/2026) : équipe personnalisée, coaching « Trouvez la faille », conclusion tirée des données (section 23).
+ */
+export const VERSION = 4;
 
 /** Code de binôme : 4 chiffres (bible, section 3). */
 const CODE_BINOME = /^\d{4}$/;
 const PLACES = ['apprenant', 'coach'];
 
 /** Acte 5 : étape (intro, question, fin), question affichée, curseur en cours, réponses données. */
-const casReelInitial = () => ({ etape: 'intro', question: 0, estimation: null, reponses: [] });
+const casReelInitial = () => ({ etape: 'intro', question: 0, reponses: [] });
 
 export function etatInitial() {
   return {
@@ -29,6 +34,9 @@ export function etatInitial() {
     mode: 'un-appareil',
     phase: 'accueil',
     nom: null,
+    // Emblème et couleur de l'équipe (section 23.5), choisis sur l'écran du binôme
+    embleme: null,
+    couleur: null,
     // Mode deux appareils : code du binôme et appareil assis à chaque place. Une place est le rôle de départ :
     // après l'échange des rôles, l'appareil de la place « apprenant » devient coach (selecteurs.roleDeLAppareil).
     code: null,
@@ -78,6 +86,27 @@ function ouvrirRideau(e, acte, instant) {
   e.chrono.debut = instant;
 }
 
+/**
+ * Un événement surprise arrive dans la partie (animateur ou tirage au début d'un cycle). Il ne touche que l'acte 4,
+ * et un même événement ne frappe jamais deux fois la même partie (section 23.4) : le second est noté sans effet.
+ */
+function recevoirEvenement(e, id, numero, auto = false) {
+  e.evenementsRecus.push(numero);
+  if (e.chrono.acte !== 4 || e.evenements.some((ev) => ev.id === id)) return;
+  e.evenements.push({
+    id, numero, recuAuCycle: cycleCourant(e)?.numero ?? 1, auto,
+    decision: null, juste: null, vu: false, semaine: null,
+  });
+  if (EVENEMENTS[id].moral) e.moral = Math.max(0, Math.min(100, e.moral + EVENEMENTS[id].moral));
+}
+
+/** Événement tiré au sort par commandes.js au début des cycles 2 et 3. */
+function evenementDeDebutDeCycle(e, id, numeroCycle) {
+  const numero = numeroEvenementAuto(numeroCycle);
+  if (!id || !EVENEMENTS_TEXTES[id] || e.evenementsRecus.includes(numero)) return;
+  recevoirEvenement(e, id, numero, true);
+}
+
 const existeDansVariante = (variante, id) => !OBSTACLES[id].variantes || OBSTACLES[id].variantes.includes(variante);
 
 function reveler(e, id, source, cycle = null) {
@@ -94,11 +123,11 @@ function demarrerCycle(e, numero) {
     obstacle: null,
     carte: null,
     prediction: null,
-    coach: { question: 0, feuVert: false, renvoi: null, solution: null },
+    // Coaching « Trouvez la faille » (section 23.6) : réponses signalées, failles déjà soulevées, verdict affiché
+    coach: { feuVert: false, renvoi: null, solution: null, marques: [], traitees: [], verdict: null, sollicitations: 0 },
     revelations: [],
     semaine: null,
     conclusion: null,
-    note: '',
     retour: false,
   };
   e.cycles.push(cycle);
@@ -162,6 +191,8 @@ export function reduire(etat, action) {
       const neuf = etatInitial();
       neuf.phase = 'binome';
       neuf.nom = action.nom;
+      neuf.embleme = embleme(action.embleme)?.id ?? null;
+      neuf.couleur = couleur(action.couleur)?.id ?? null;
       neuf.session = action.session ?? null;
       neuf.chrono.acte = 0;
       neuf.chrono.debut = action.instant;
@@ -177,6 +208,8 @@ export function reduire(etat, action) {
       neuf.appareils.apprenant = action.appareil;
       neuf.phase = 'binome';
       neuf.nom = action.nom;
+      neuf.embleme = embleme(action.embleme)?.id ?? null;
+      neuf.couleur = couleur(action.couleur)?.id ?? null;
       neuf.session = action.session ?? null;
       neuf.chrono.acte = 0;
       neuf.chrono.debut = action.instant;
@@ -197,9 +230,20 @@ export function reduire(etat, action) {
       if (etat.mode !== 'deux-appareils' || etat.phase !== 'binome') return etat;
       e.appareils = { apprenant: etat.appareils.coach, coach: etat.appareils.apprenant };
       return e;
-    case 'NOM_CHANGE':
-      if (etat.phase !== 'binome') return etat;
-      e.nom = action.nom;
+    case 'NOM_CHANGE': {
+      // Nom tiré au sort ou écrit par l'équipe (section 23.5) : un nom vide ou inchangé est ignoré
+      const nom = nettoyerNom(action.nom);
+      if (etat.phase !== 'binome' || !nom || nom === etat.nom) return etat;
+      e.nom = nom;
+      return e;
+    }
+    case 'EMBLEME_CHOISI':
+      if (etat.phase !== 'binome' || !embleme(action.embleme) || action.embleme === etat.embleme) return etat;
+      e.embleme = action.embleme;
+      return e;
+    case 'COULEUR_CHOISIE':
+      if (etat.phase !== 'binome' || !couleur(action.couleur) || action.couleur === etat.couleur) return etat;
+      e.couleur = action.couleur;
       return e;
     case 'BINOME_VALIDE':
       if (etat.phase !== 'binome') return etat;
@@ -323,7 +367,7 @@ export function reduire(etat, action) {
       e.terrain.carte = null;
       return e;
     case 'VISITE_TERMINEE':
-      if (etat.phase !== 'terrain' || etat.terrain.carte) return etat;
+      if (etat.phase !== 'terrain' || etat.terrain.carte || !visiteTerminable(etat)) return etat;
       e.terrain.poste = null;
       e.phase = 'terrain-bilan';
       return e;
@@ -385,7 +429,7 @@ export function reduire(etat, action) {
       if (!carte?.jouable || cycle.carte === action.carte) return etat;
       cycle.carte = action.carte;
       cycle.coach.feuVert = false;
-      if (cycle.prediction === null) cycle.prediction = bornesPrediction(cycle).actuel;
+      // La prédiction n'est pas préremplie : l'apprenant doit la faire lui-même (section 23.3)
       return e;
     }
     case 'PREDICTION_REGLEE': {
@@ -397,28 +441,56 @@ export function reduire(etat, action) {
       cycle.coach.feuVert = false;
       return e;
     }
+    // --- Coaching « Trouvez la faille » (section 23.6) ------------------------
     case 'COACH_SOLLICITE':
       if (etat.phase !== 'preparation' || !cycle.obstacle || !cycle.carte || cycle.prediction === null || cycle.coach.feuVert) return etat;
-      cycle.coach.question = 0;
+      cycle.coach.marques = [];
+      cycle.coach.verdict = null;
       cycle.coach.renvoi = null;
+      cycle.coach.sollicitations += 1;
       e.phase = 'coach';
       return e;
-    case 'QUESTION_SUIVANTE':
-      if (etat.phase !== 'coach' || cycle.coach.question >= 4) return etat;
-      cycle.coach.question += 1;
+    case 'FAILLE_MARQUEE': {
+      // Le coach signale (ou retire) une réponse qui lui semble fragile, avant de rendre son verdict
+      const q = Number(action.question);
+      if (etat.phase !== 'coach' || cycle.coach.verdict || !Number.isInteger(q) || q < 0 || q > 4) return etat;
+      cycle.coach.marques = cycle.coach.marques.includes(q)
+        ? cycle.coach.marques.filter((x) => x !== q)
+        : [...cycle.coach.marques, q].sort();
       return e;
+    }
     case 'SOLUTION_DONNEE':
-      if (etat.phase !== 'coach' || cycle.coach.solution) return etat;
+      if (etat.phase !== 'coach' || cycle.coach.solution || cycle.coach.verdict) return etat;
       cycle.coach.solution = action.carte ?? 'aucune';
       e.journalCoach.push({ contexte: `cycle-${cycle.numero}`, decision: 'solution', erreur: false });
       return e;
     case 'COACH_DECIDE': {
-      if (etat.phase !== 'coach') return etat;
+      // Valider sans rien signaler, ou renvoyer avec les réponses signalées. Le verdict s'affiche ensuite.
+      if (etat.phase !== 'coach' || cycle.coach.verdict) return etat;
       const valider = action.decision === 'valider';
-      if (valider && cycle.coach.question < 4) return etat;
-      e.journalCoach.push({ contexte: `cycle-${cycle.numero}-${cycle.carte}`, decision: valider ? 'valider' : 'renvoyer', erreur: erreurExperience(cycle) });
-      if (valider) cycle.coach.feuVert = true;
-      else cycle.coach.renvoi = action.question ?? null;
+      const { marques } = cycle.coach;
+      if (valider ? marques.length > 0 : marques.length === 0) return etat;
+      const failles = faillesCoaching(e, cycle);
+      const verdict = { decision: valider ? 'valider' : 'renvoyer', marques: [...marques], failles, ...jugerCoaching(failles, marques) };
+      const n = cycle.numero;
+      verdict.trouvees.forEach((type) => e.journalCoach.push({ contexte: `cycle-${n}-${type}`, decision: 'faille', erreur: true }));
+      verdict.fausses.forEach((q) => e.journalCoach.push({ contexte: `cycle-${n}-q${q}`, decision: 'fausseAlerte', erreur: false }));
+      if (valider) e.journalCoach.push({ contexte: `cycle-${n}-${cycle.carte}`, decision: 'valider', erreur: verdict.manquees.length > 0 });
+      cycle.coach.verdict = verdict;
+      return e;
+    }
+    case 'COACH_VERDICT_VU': {
+      if (etat.phase !== 'coach' || !cycle.coach.verdict) return etat;
+      const { verdict } = cycle.coach;
+      if (verdict.decision === 'valider') {
+        cycle.coach.feuVert = true;
+      } else {
+        // Les failles soulevées sont traitées : l'apprenant y a répondu, elles ne comptent plus dans ce cycle
+        cycle.coach.traitees = [...new Set([...cycle.coach.traitees, ...verdict.trouvees])];
+        cycle.coach.renvoi = relancesDuVerdict(verdict);
+      }
+      cycle.coach.verdict = null;
+      cycle.coach.marques = [];
       e.phase = 'preparation';
       return e;
     }
@@ -466,16 +538,19 @@ export function reduire(etat, action) {
       if (etat.phase !== 'resultat') return etat;
       e.phase = 'conclusion';
       return e;
-    case 'CONCLUSION_CHOISIE':
-      if (etat.phase !== 'conclusion' || cycle.conclusion || !['juste', 'generalisation', 'coupable'].includes(action.choix)) return etat;
-      cycle.conclusion = { choix: action.choix, juste: action.choix === 'juste' };
+    // --- Conclusion tirée des données (section 23.7) --------------------------
+    case 'GOULOT_CHOISI':
+      if (etat.phase !== 'conclusion' || cycle.conclusion || !ETAPES[action.etape]) return etat;
+      cycle.conclusion = {
+        goulot: action.etape, goulotJuste: goulots(cycle.semaine.resultat).includes(action.etape), decision: null, decisionJuste: null,
+      };
       return e;
-    case 'NOTE_ECRITE': {
-      const note = String(action.texte ?? '').slice(0, 280);
-      if (etat.phase !== 'conclusion' || note === cycle.note) return etat;
-      cycle.note = note;
+    case 'DECISION_CHOISIE':
+      if (etat.phase !== 'conclusion' || !cycle.conclusion || cycle.conclusion.decision) return etat;
+      if (!['garder', 'ajuster', 'abandonner'].includes(action.decision)) return etat;
+      cycle.conclusion.decision = action.decision;
+      cycle.conclusion.decisionJuste = decisionsJustes(cycle).includes(action.decision);
       return e;
-    }
     case 'RETOUR_ARRIERE':
       if (etat.phase !== 'conclusion' || !peutRevenir(cycle)) return etat;
       e.cartesActives = [...cycle.cartesAvant];
@@ -483,7 +558,7 @@ export function reduire(etat, action) {
       cycle.retour = true;
       return e;
     case 'CYCLE_TERMINE':
-      if (etat.phase !== 'conclusion' || !cycle.conclusion) return etat;
+      if (etat.phase !== 'conclusion' || !cycle.conclusion?.decision) return etat;
       if (cycle.numero === 2) {
         e.phase = 'echange';
       } else if (cycle.numero === 3) {
@@ -495,12 +570,14 @@ export function reduire(etat, action) {
         ouvrirRideau(e, 5, action.instant);
       } else {
         demarrerCycle(e, cycle.numero + 1);
+        evenementDeDebutDeCycle(e, action.evenementAuto, cycle.numero + 1);
       }
       return e;
     case 'ECHANGE_VU':
       if (etat.phase !== 'echange') return etat;
       e.rolesEchanges = true;
       demarrerCycle(e, 3);
+      evenementDeDebutDeCycle(e, action.evenementAuto, 3);
       return e;
     case 'CRISE_VUE':
       if (etat.phase !== 'crise') return etat;
@@ -511,14 +588,8 @@ export function reduire(etat, action) {
     case 'EVENEMENT_RECU': {
       if (!EVENEMENTS_TEXTES[action.evenement] || !Number.isInteger(action.numero)) return etat;
       if (etat.evenementsRecus.includes(action.numero)) return etat;
-      e.evenementsRecus.push(action.numero);
       // Un événement dure un cycle : il ne touche que les binômes en train d'expérimenter
-      if (etat.chrono.acte !== 4) return e;
-      e.evenements.push({
-        id: action.evenement, numero: action.numero, recuAuCycle: cycle?.numero ?? 1,
-        decision: null, juste: null, vu: false, semaine: null,
-      });
-      if (EVENEMENTS[action.evenement].moral) e.moral = Math.max(0, Math.min(100, e.moral + EVENEMENTS[action.evenement].moral));
+      recevoirEvenement(e, action.evenement, action.numero);
       return e;
     }
     case 'EVENEMENT_DECIDE': {
@@ -542,26 +613,11 @@ export function reduire(etat, action) {
       if (etat.phase !== 'cas-reel' || etat.casReel.etape !== 'intro') return etat;
       e.casReel.etape = 'question';
       return e;
-    case 'ESTIMATION_REGLEE': {
-      const question = questionCasReel(e);
-      if (question?.type !== 'curseur' || casReelRevele(e)) return etat;
-      const valeur = bornerEstimation(question, action.valeur);
-      if (valeur === null || valeur === estimationCourante(e, question)) return etat;
-      e.casReel.estimation = valeur;
-      return e;
-    }
     case 'CAS_REPONDU': {
+      // « Lire, puis répondre » (section 23.8) : l'indice de l'option choisie
       const question = questionCasReel(e);
-      if (!question || casReelRevele(e)) return etat;
-      let valeur;
-      if (question.type === 'curseur') {
-        valeur = bornerEstimation(question, action.valeur ?? estimationCourante(e, question));
-        if (valeur === null) return etat;
-        e.casReel.estimation = valeur;
-      } else {
-        if (!['vrai', 'faux'].includes(action.valeur)) return etat;
-        valeur = action.valeur;
-      }
+      const valeur = Number(action.valeur);
+      if (!question || casReelRevele(e) || !Number.isInteger(valeur) || !question.options[valeur]) return etat;
       e.casReel.reponses.push({ valeur, juste: reponseJuste(question, valeur) });
       return e;
     }
@@ -569,7 +625,6 @@ export function reduire(etat, action) {
       if (!questionCasReel(e) || !casReelRevele(e)) return etat;
       if (e.casReel.question < ACTE5.questions.length - 1) {
         e.casReel.question += 1;
-        e.casReel.estimation = null;
       } else {
         e.casReel.etape = 'fin';
       }

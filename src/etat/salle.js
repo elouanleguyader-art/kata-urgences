@@ -10,8 +10,8 @@
  * Ce fichier contient aussi les calculs sur l'ensemble des binômes : classement, défi collectif, chiffres de la salle.
  */
 
-import { EVENEMENTS_TEXTES, BAREME } from '../donnees/contenu.js';
-import { calculerScore, analyserCible, estPiege } from './selecteurs.js';
+import { EVENEMENTS_TEXTES, BAREME, EQUIPE } from '../donnees/contenu.js';
+import { calculerScore, analyserCible, estPiege, equipe } from './selecteurs.js';
 
 export const VERSION_SALLE = 1;
 /** Acte 6 : le bilan collectif, après le cas réel. */
@@ -19,9 +19,25 @@ export const ACTE_BILAN = 6;
 /** Les événements surprise ne se déclenchent que pendant l'acte 4. */
 export const ACTE_EVENEMENTS = 4;
 
+/**
+ * evenementsAuto : chaque binôme tire lui-même un événement au début des cycles 2 et 3 (section 23.4). L'animateur
+ * peut couper ce tirage ; ses propres boutons restent actifs. Une salle enregistrée avant ce champ le lit comme vrai.
+ */
 export function etatInitialSalle() {
-  return { version: VERSION_SALLE, session: null, ouverte: null, acte: null, lancements: {}, evenements: [], bilan: null };
+  return {
+    version: VERSION_SALLE, session: null, ouverte: null, acte: null, lancements: {}, evenements: [], evenementsAuto: true,
+    masques: {}, bilan: null,
+  };
 }
+
+/**
+ * Nom d'équipe tel que la salle le voit (section 23.5) : l'animateur peut masquer un nom déplacé, l'équipe est
+ * alors affichée par son code.
+ */
+export const nomPourLaSalle = (salle, code, etat) => (salle?.masques?.[code] ? EQUIPE.nomMasque(code) : etat.nom);
+
+/** Le tirage automatique des événements est-il actif pour cette salle ? */
+export const evenementsAutoActifs = (salle) => salle?.evenementsAuto !== false;
 
 export function reduireSalle(etat, action) {
   switch (action.type) {
@@ -39,6 +55,17 @@ export function reduireSalle(etat, action) {
         ...etat,
         evenements: [...etat.evenements, { id: action.evenement, numero: etat.evenements.length + 1, instant: action.instant }],
       };
+    case 'NOM_MASQUE': {
+      if (!etat.session || typeof action.code !== 'string' || typeof action.masque !== 'boolean') return etat;
+      if (Boolean(etat.masques?.[action.code]) === action.masque) return etat;
+      const masques = { ...(etat.masques ?? {}) };
+      if (action.masque) masques[action.code] = true;
+      else delete masques[action.code];
+      return { ...etat, masques };
+    }
+    case 'EVENEMENTS_AUTO_REGLES':
+      if (!etat.session || typeof action.actif !== 'boolean' || evenementsAutoActifs(etat) === action.actif) return etat;
+      return { ...etat, evenementsAuto: action.actif };
     case 'BILAN_MIS_A_JOUR':
       if (etat.acte !== ACTE_BILAN || JSON.stringify(action.bilan) === JSON.stringify(etat.bilan)) return etat;
       return { ...etat, bilan: action.bilan };
@@ -90,17 +117,26 @@ export function defiCollectif(etats) {
   return { gagne, objectif, part: Math.min(1, gagne / objectif), reussi: etats.length > 0 && gagne >= objectif };
 }
 
-/** Classement des binômes par score total (provisoire tant que la partie n'est pas finie). */
-export function classement(binomes) {
+/**
+ * Classement des binômes par score total (provisoire tant que la partie n'est pas finie), avec le blason de chaque
+ * équipe. Les noms masqués par l'animateur y sont remplacés par le code de l'équipe.
+ */
+export function classement(binomes, salle = null) {
   return binomes
     .filter(({ etat }) => etat.variante)
-    .map(({ code, etat }) => ({ code, nom: etat.nom, total: calculerScore(etat).total, fini: etat.phase === 'fin' }))
+    .map(({ code, etat }) => {
+      const eq = equipe(etat);
+      return {
+        code, nom: nomPourLaSalle(salle, code, etat), embleme: eq.embleme.signe, couleur: eq.couleur.valeur,
+        total: calculerScore(etat).total, fini: etat.phase === 'fin',
+      };
+    })
     .sort((a, b) => b.total - a.total || a.nom.localeCompare(b.nom, 'fr'));
 }
 
 /** Le bilan écrit dans la salle : ce que les joueurs affichent sur leur écran de fin. */
-export function calculerBilan(binomes) {
-  return { classement: classement(binomes), collectif: defiCollectif(binomes.map((b) => b.etat)) };
+export function calculerBilan(binomes, salle = null) {
+  return { classement: classement(binomes, salle), collectif: defiCollectif(binomes.map((b) => b.etat)) };
 }
 
 /**

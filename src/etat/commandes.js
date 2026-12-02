@@ -6,17 +6,32 @@
  * résultat déjà calculé. Le moteur est déterministe (mêmes patients rejoués) : peu importe quel appareil calcule.
  */
 
-import { NOMS_BINOMES } from '../donnees/contenu.js';
-import { VARIANTES, DEPART } from '../donnees/scenario.js';
+import { NOMS_BINOMES, EQUIPE } from '../donnees/contenu.js';
+import { VARIANTES, DEPART, EVENEMENTS_AUTO } from '../donnees/scenario.js';
 import { mesurerSemaine, meilleureCarte } from '../moteur/mesure.js';
 import { cycleCourant, preparerSemaine, cartesPourObstacle } from './selecteurs.js';
 
 export function creerCommandes(magasin, {
-  hasard = Math.random, maintenant = Date.now, varianteForcee = null, session = () => null,
+  hasard = Math.random, maintenant = Date.now, varianteForcee = null, session = () => null, evenementsAuto = () => true,
 } = {}) {
   const envoyer = (action) => magasin.envoyer(action);
   const lire = () => magasin.lire();
   const tirer = (liste) => liste[Math.floor(hasard() * liste.length)];
+
+  /** Une équipe toute prête (section 23.5) : l'équipe la garde ou la change sur l'écran du binôme. */
+  const equipeAuHasard = () => ({
+    nom: tirer(NOMS_BINOMES),
+    embleme: tirer(EQUIPE.listeEmblemes).id,
+    couleur: tirer(EQUIPE.listeCouleurs).id,
+  });
+
+  /** Événement tiré au début d'un cycle (section 23.4), parmi ceux que la partie n'a pas encore vécus. */
+  const tirerEvenement = (etat, numeroCycle) => {
+    if (!evenementsAuto()) return null;
+    const vus = new Set((etat.evenements ?? []).map((ev) => ev.id));
+    const possibles = (EVENEMENTS_AUTO[numeroCycle] ?? []).filter((id) => !vus.has(id));
+    return possibles.length ? tirer(possibles) : null;
+  };
 
   return {
     envoyer,
@@ -28,12 +43,12 @@ export function creerCommandes(magasin, {
 
     /** La partie se rattache à la session de l'écran animateur ouverte à ce moment (s'il y en a une). */
     creerPartie() {
-      return envoyer({ type: 'PARTIE_CREEE', nom: tirer(NOMS_BINOMES), session: session(), instant: maintenant() });
+      return envoyer({ type: 'PARTIE_CREEE', ...equipeAuHasard(), session: session(), instant: maintenant() });
     },
 
     /** Mode deux appareils : le premier joueur crée le binôme et s'assoit à la place de l'apprenant. */
     creerBinome(code, appareil) {
-      return envoyer({ type: 'BINOME_CREE', code, appareil, nom: tirer(NOMS_BINOMES), session: session(), instant: maintenant() });
+      return envoyer({ type: 'BINOME_CREE', code, appareil, ...equipeAuHasard(), session: session(), instant: maintenant() });
     },
 
     autreNom() {
@@ -65,14 +80,23 @@ export function creerCommandes(magasin, {
       return envoyer({ type: 'SEMAINE_LANCEE', resultat, resultatNormal, instant: maintenant() });
     },
 
-    /** Fin d'un cycle. Avant le cycle 4, on mesure la crise des lits avec ce qui est en place. */
+    /**
+     * Fin d'un cycle. Avant le cycle 4, on mesure la crise des lits avec ce qui est en place. Le cycle 2 commence
+     * avec un événement tiré au sort.
+     */
     terminerCycle() {
       const etat = lire();
       const cycle = cycleCourant(etat);
       const crise = cycle.numero === 3
         ? mesurerSemaine(etat.variante, etat.cartesActives, { moral: etat.moral, cycle: 4 })
         : null;
-      return envoyer({ type: 'CYCLE_TERMINE', crise, instant: maintenant() });
+      const evenementAuto = cycle.numero === 1 ? tirerEvenement(etat, 2) : null;
+      return envoyer({ type: 'CYCLE_TERMINE', crise, evenementAuto, instant: maintenant() });
+    },
+
+    /** Après l'échange des rôles, le cycle 3 commence avec un événement tiré au sort. */
+    echangeVu() {
+      return envoyer({ type: 'ECHANGE_VU', evenementAuto: tirerEvenement(lire(), 3) });
     },
 
     /** « Donner la solution » : le moteur cherche la meilleure carte pour l'obstacle choisi. */

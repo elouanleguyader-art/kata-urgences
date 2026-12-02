@@ -4,15 +4,50 @@
  */
 
 import {
-  POSTES, VARIANTES_POSTES, ACTE3, OBSTACLES_TEXTES, CARTES_TEXTES, REORGANISER, BAREME, ETAPES, REACTIONS, ACTE5,
+  POSTES, VARIANTES_POSTES, ACTE3, ACTE4, OBSTACLES_TEXTES, CARTES_TEXTES, REORGANISER, BAREME, ETAPES, REACTIONS, ACTE5,
+  VERROUS, EQUIPE,
 } from '../donnees/contenu.js';
 import {
   CARTES, CARTES_PAR_ID, OBSTACLES, TOUT_REORGANISER, BONUS_IDEE, SEUIL_ARRET_MALADIE, EVENEMENTS,
-  GAIN_POSSIBLE, CARTES_CHARGE_TRI, EVENEMENTS_SIMULES,
+  GAIN_POSSIBLE, CARTES_CHARGE_TRI, EVENEMENTS_SIMULES, PREDICTION_OPTIMISTE,
 } from '../donnees/scenario.js';
 
 export const ID_REORGANISER = TOUT_REORGANISER.id;
 const borner = (v, min, max) => Math.min(max, Math.max(min, v));
+
+// ---------------------------------------------------------------------------
+// L'équipe : nom, emblème, couleur (section 23.5)
+// ---------------------------------------------------------------------------
+
+/** Contrôle (C0, C1), largeur nulle et marques de sens d'écriture : rien à faire dans un nom affiché à la salle. */
+const estInvisible = (n) => n < 0x20 || (n >= 0x7F && n <= 0x9F) || (n >= 0x200B && n <= 0x200F) || (n >= 0x2028 && n <= 0x202E);
+
+/** Nom saisi par l'équipe : caractères invisibles retirés, espaces resserrés, 24 caractères au plus. */
+export function nettoyerNom(texte) {
+  if (typeof texte !== 'string') return '';
+  // Caractères invisibles retirés (contrôle, largeur nulle, sens d'écriture) : filtrés par leur code
+  return [...[...texte].filter((c) => !estInvisible(c.codePointAt(0))).join('').replace(/\s+/g, ' ').trim()]
+    .slice(0, EQUIPE.nomMax).join('').trim();
+}
+
+const EMBLEMES_PAR_ID = Object.fromEntries(EQUIPE.listeEmblemes.map((x) => [x.id, x]));
+const COULEURS_PAR_ID = Object.fromEntries(EQUIPE.listeCouleurs.map((x) => [x.id, x]));
+export const embleme = (id) => EMBLEMES_PAR_ID[id] ?? null;
+export const couleur = (id) => COULEURS_PAR_ID[id] ?? null;
+
+/**
+ * L'équipe telle qu'elle s'affiche. Une partie créée avant la personnalisation n'a ni emblème ni couleur : on les
+ * déduit de son nom, pour qu'elle garde toujours les mêmes.
+ */
+export function equipe(etat) {
+  const nom = etat?.nom ?? '';
+  const graine = [...nom].reduce((s, c) => (s * 31 + c.codePointAt(0)) % 9973, 7);
+  return {
+    nom,
+    embleme: embleme(etat?.embleme) ?? EQUIPE.listeEmblemes[graine % EQUIPE.listeEmblemes.length],
+    couleur: couleur(etat?.couleur) ?? EQUIPE.listeCouleurs[graine % EQUIPE.listeCouleurs.length],
+  };
+}
 
 // ---------------------------------------------------------------------------
 // Rôles
@@ -91,6 +126,12 @@ export function infoAction(variante, { poste: idPoste, type, question }) {
 
 export const trisJustes = (etat) => etat.terrain.tris.filter((t) => t.juste).length;
 
+/** Nombre de postes où l'apprenant a dépensé au moins un jeton (acte 2). */
+export const postesVisites = (etat) => Object.keys(etat.terrain.faits).length;
+
+/** La visite peut-elle se terminer ? Plus de jeton, ou assez de postes vus (temps minimum, section 23.3). */
+export const visiteTerminable = (etat) => etat.terrain.jetons <= 0 || postesVisites(etat) >= VERROUS.postesMin;
+
 // ---------------------------------------------------------------------------
 // Obstacles et cartes d'expérience
 // ---------------------------------------------------------------------------
@@ -143,13 +184,6 @@ export function cartesPourObstacle(etat, obstacle) {
 }
 
 export const estPiege = (id) => id === ID_REORGANISER || Boolean(CARTES_PAR_ID[id]?.piege);
-
-/** Erreur que le coach devrait détecter : carte piège, carte sans lien avec l'obstacle ou plusieurs obstacles. */
-export function erreurExperience(cycle) {
-  if (!cycle?.carte) return false;
-  if (estPiege(cycle.carte)) return true;
-  return !CARTES_PAR_ID[cycle.carte].obstacles.includes(cycle.obstacle);
-}
 
 /**
  * Ce que la semaine va appliquer : cartes en vigueur, moral, événement, coût.
@@ -286,11 +320,112 @@ export function typeResultat(cycle) {
   return 'conforme';
 }
 
-/** Ordre d'affichage des 3 conclusions (il tourne d'un cycle à l'autre). */
-export function ordreConclusions(numero) {
-  const ordre = ['juste', 'generalisation', 'coupable'];
-  const decalage = numero % 3;
-  return [...ordre.slice(decalage), ...ordre.slice(0, decalage)];
+// ---------------------------------------------------------------------------
+// Conclusion tirée des données (section 23.7) : le goulot, puis garder, ajuster ou abandonner
+// ---------------------------------------------------------------------------
+
+/** Écart en dessous duquel deux attentes sont tenues pour égales (le goulot peut alors être l'une ou l'autre). */
+const EGALITE_GOULOT = 2;
+
+/**
+ * Les étapes où l'équipe peut chercher son goulot : toutes sauf l'attente d'un lit, qui dépend des étages (obstacle
+ * hors périmètre). Sinon elle serait la plus longue à chaque cycle et la question n'aurait qu'une réponse.
+ */
+const ETAPES_GOULOT = Object.keys(ETAPES).filter((cle) => cle !== 'lit');
+
+/** Les étapes acceptées comme goulot d'une situation : la plus longue attente, et celles à 2 min près. */
+export function goulots(situation) {
+  const attentes = ETAPES_GOULOT.map((cle) => ({ cle, valeur: valeurEtape(situation, cle) }));
+  const max = Math.max(...attentes.map((a) => a.valeur));
+  return attentes.filter((a) => a.valeur >= max - EGALITE_GOULOT).sort((a, b) => b.valeur - a.valeur).map((a) => a.cle);
+}
+
+/**
+ * Le tableau de la question « Où est le goulot maintenant ? » : les 4 étapes les plus chargées avant ou après
+ * l'expérience, dans l'ordre du parcours patient (et non triées : il faut lire les chiffres pour répondre).
+ */
+export function etapesConclusion(cycle) {
+  const apres = cycle.semaine.resultat;
+  const lignes = ETAPES_GOULOT.map((cle) => ({ cle, avant: valeurEtape(cycle.avant, cle), apres: valeurEtape(apres, cle) }));
+  const retenues = new Set([...lignes].sort((a, b) => Math.max(b.avant, b.apres) - Math.max(a.avant, a.apres)).slice(0, 4).map((l) => l.cle));
+  // Le goulot, avant comme après, figure toujours dans le tableau
+  retenues.add(goulots(cycle.avant)[0]);
+  retenues.add(goulots(apres)[0]);
+  return lignes.filter((l) => retenues.has(l.cle));
+}
+
+/** Les décisions justes selon le type de résultat (textes : ACTE4.conclusion.explications). */
+export function decisionsJustes(cycle) {
+  const type = typeResultat(cycle);
+  switch (type) {
+    case 'conforme':
+    case 'perturbee':
+      return ['garder'];
+    case 'moinsBien':
+      return ['garder', 'ajuster'];
+    case 'effetSecondaire':
+      return ['ajuster'];
+    case 'aucun':
+    case 'pire':
+      return ['abandonner'];
+    case 'horsPerimetre':
+      return cycle.semaine.resultat.mediane - cycle.avant.mediane <= -5 ? ['garder', 'ajuster'] : ['abandonner'];
+    default:
+      return [];
+  }
+}
+
+/** La conclusion d'un cycle est-elle juste ? (null tant que la décision n'est pas prise) */
+export const conclusionJuste = (cycle) => (cycle?.conclusion?.decision ? Boolean(cycle.conclusion.decisionJuste) : null);
+
+// ---------------------------------------------------------------------------
+// Coaching « Trouvez la faille » (section 23.6)
+// ---------------------------------------------------------------------------
+
+/**
+ * Les failles des réponses de l'apprenant, tirées de sa partie : chacune indique les réponses (0 à 4) où elle se
+ * voit. Une faille déjà signalée par le coach plus tôt dans le cycle ne compte plus : l'apprenant y a répondu.
+ * - réponse 2 (cycles 2 à 4) : la leçon du cycle précédent ne colle pas aux mesures ;
+ * - réponses 3 et 4 : « tout réorganiser » change plusieurs choses à la fois ;
+ * - réponse 3 : obstacle apparu dans les chiffres, jamais vu sur le terrain ;
+ * - réponse 4 : carte piège, ou prédiction trop optimiste (gain plus grand que ce qu'une expérience peut donner).
+ */
+export function faillesCoaching(etat, cycle) {
+  const traitees = cycle.coach.traitees ?? [];
+  return faillesDuCycle(etat, cycle).filter((f) => !traitees.includes(f.type));
+}
+
+/** Toutes les failles des réponses, y compris celles que le coach a déjà soulevées dans ce cycle. */
+export function faillesDuCycle(etat, cycle) {
+  const failles = [];
+  const prec = cycle.numero > 1 ? etat.cycles[cycle.numero - 2] : null;
+  if (prec && conclusionJuste(prec) === false) failles.push({ type: 'leconFausse', questions: [1] });
+  if (cycle.carte === ID_REORGANISER) {
+    failles.push({ type: 'plusieurs', questions: [2, 3] });
+  } else {
+    if (etat.obstacles[cycle.obstacle]?.source === 'auto') failles.push({ type: 'obstacleNonVu', questions: [2] });
+    if (estPiege(cycle.carte)) failles.push({ type: 'piege', questions: [3] });
+    else if (cycle.prediction !== null && cycle.avant.mediane - cycle.prediction >= PREDICTION_OPTIMISTE) {
+      failles.push({ type: 'optimiste', questions: [3] });
+    }
+  }
+  return failles;
+}
+
+/**
+ * Le verdict du coach : failles trouvées (au moins une de leurs réponses signalée), réponses signalées à tort, et
+ * failles manquées.
+ */
+export function jugerCoaching(failles, marques) {
+  const trouvees = failles.filter((f) => f.questions.some((q) => marques.includes(q)));
+  const manquees = failles.filter((f) => !trouvees.includes(f));
+  const fausses = marques.filter((q) => !failles.some((f) => f.questions.includes(q)));
+  return { trouvees: trouvees.map((f) => f.type), manquees: manquees.map((f) => f.type), fausses };
+}
+
+/** Les relances que le coach pose à voix haute en renvoyant : celles des failles trouvées, sinon une relance générale. */
+export function relancesDuVerdict(verdict) {
+  return verdict.trouvees.length ? verdict.trouvees.map((type) => ACTE4.failles[type].relance) : [ACTE4.relanceParDefaut];
 }
 
 export const peutRevenir = (cycle) => Boolean(cycle?.semaine) && !cycle.retour && (typeResultat(cycle) === 'pire' || estPiege(cycle.carte));
@@ -360,34 +495,8 @@ export function questionCasReel(etat) {
 /** La question affichée a-t-elle déjà reçu sa réponse (vrai chiffre révélé) ? */
 export const casReelRevele = (etat) => Boolean(etat.casReel) && etat.casReel.reponses.length > etat.casReel.question;
 
-/** Ramène une estimation dans les bornes du curseur, au pas près (null si ce n'est pas un nombre). */
-export function bornerEstimation(question, valeur) {
-  const v = Number(valeur);
-  if (valeur === null || valeur === '' || !Number.isFinite(v)) return null;
-  const arrondi = question.min + Math.round((v - question.min) / question.pas) * question.pas;
-  return borner(arrondi, question.min, question.max);
-}
-
-/** La valeur du curseur : l'estimation en cours, sinon la valeur de départ. */
-export const estimationCourante = (etat, question) => etat.casReel?.estimation ?? question.depart;
-
-/** Les estimations qui rapportent des points : à moins de 20 % du vrai chiffre (bornes entières comprises). */
-export function zonePoints(question) {
-  const marge = BAREME.casReel.tolerance * question.reponse;
-  const pas = question.pas;
-  const de = Math.ceil((question.reponse - marge) / pas) * pas;
-  const a = Math.floor((question.reponse + marge) / pas) * pas;
-  // « à moins de 20 % » : une valeur pile à 20 % ne compte pas
-  return {
-    de: question.reponse - de === marge ? de + pas : de,
-    a: a - question.reponse === marge ? a - pas : a,
-  };
-}
-
-export function reponseJuste(question, valeur) {
-  if (question.type === 'vraiFaux') return valeur === question.reponse;
-  return Math.abs(valeur - question.reponse) < BAREME.casReel.tolerance * question.reponse;
-}
+/** « Lire, puis répondre » (section 23.8) : l'option choisie est-elle la bonne ? */
+export const reponseJuste = (question, valeur) => valeur === question.reponse;
 
 export function scoreCasReel(etat) {
   const reponses = etat.casReel?.reponses ?? [];
@@ -396,18 +505,107 @@ export function scoreCasReel(etat) {
 }
 
 // ---------------------------------------------------------------------------
+// Défis éclair (section 23.10) : un petit défi par acte et par cycle de l'acte 4
+// ---------------------------------------------------------------------------
+
+/** Prédiction à ecartMax minutes près (null tant que la semaine n'est pas simulée). */
+const predictionDefi = (cycle, ecartMax) => (cycle?.semaine ? ecartPrediction(cycle) <= ecartMax : null);
+
+/** Coaching sans faute au cycle n : ni faille manquée, ni fausse alerte, ni solution donnée (null avant le feu vert). */
+function coachingSansFaute(etat, n) {
+  if (!etat.cycles[n - 1]?.coach.feuVert) return null;
+  const duCycle = etat.journalCoach.filter((d) => d.contexte === `cycle-${n}` || d.contexte.startsWith(`cycle-${n}-`));
+  return !duCycle.some((d) => d.decision === 'fausseAlerte' || d.decision === 'solution' || (d.decision === 'valider' && d.erreur));
+}
+
+/** Chaque défi est jugé d'après la partie : true (réussi), false (manqué) ou null (pas encore joué). */
+const DEFIS = [
+  {
+    id: 'defi', acte: 1,
+    // Un défi reformulé par le jeu pour un binôme en retard (regles.js, RATTRAPAGE) n'est pas un défi réussi
+    juger: (e) => {
+      if (e.defi.parDefaut) return false;
+      return e.defi.tentatives ? e.defi.reussi && e.defi.tentatives === 1 : null;
+    },
+  },
+  {
+    id: 'tri', acte: 2,
+    juger: (e) => {
+      const premiers = e.terrain.tris.slice(0, 3);
+      if (premiers.some((t) => !t.juste)) return false;
+      return premiers.length === 3 ? true : null;
+    },
+  },
+  {
+    id: 'cible', acte: 3,
+    juger: (e) => {
+      if (!e.cible.validee) return null;
+      const a = e.cible.parDefaut ? null : analyserCible(e.cible.choix);
+      return Boolean(a?.complet && !a.incoherent && Object.values(a.criteres).every(Boolean));
+    },
+  },
+  { id: 'cycle1', acte: 4, cycle: 1, juger: (e) => predictionDefi(e.cycles[0], 15) },
+  { id: 'cycle2', acte: 4, cycle: 2, juger: (e) => coachingSansFaute(e, 2) },
+  { id: 'cycle3', acte: 4, cycle: 3, juger: (e) => predictionDefi(e.cycles[2], 10) },
+  {
+    id: 'cycle4', acte: 4, cycle: 4,
+    juger: (e) => {
+      const c = e.cycles[3]?.conclusion;
+      return c?.decision ? Boolean(c.goulotJuste && c.decisionJuste) : null;
+    },
+  },
+  {
+    id: 'casReel', acte: 5,
+    juger: (e) => {
+      const reponses = e.casReel?.reponses ?? [];
+      if (reponses.filter((r) => !r.juste).length > 1) return false;
+      return reponses.length === ACTE5.questions.length ? true : null;
+    },
+  },
+];
+
+/**
+ * Les 8 défis et leur résultat. Pendant l'animation de la semaine, le défi du cycle en cours reste « en jeu » :
+ * le dire réussi ou manqué dévoilerait le résultat avant la fin de l'animation.
+ */
+export function defisEclair(etat) {
+  const enSimulation = etat.phase === 'simulation' ? cycleCourant(etat)?.numero : null;
+  return DEFIS.map((d) => ({
+    id: d.id,
+    acte: d.acte,
+    cycle: d.cycle ?? null,
+    resultat: enSimulation && d.cycle === enSimulation ? null : d.juger(etat),
+  }));
+}
+
+/** Le défi de l'acte (et du cycle) en cours, ou null. Avant le premier cycle de l'acte 4, celui du cycle 1. */
+export function defiEnCours(etat) {
+  const acte = acteCourant(etat);
+  const cycle = acte === 4 ? cycleCourant(etat)?.numero ?? 1 : null;
+  return defisEclair(etat).find((d) => d.acte === acte && (acte !== 4 || d.cycle === cycle)) ?? null;
+}
+
+// ---------------------------------------------------------------------------
 // Score, badges et profil (bible, section 11)
 // ---------------------------------------------------------------------------
 
+/**
+ * Score de coach. Actes 1 et 3 : valider ou renvoyer. Acte 4 (section 23.6) : chaque faille trouvée, chaque réponse
+ * signalée à tort, puis le feu vert (donné malgré une faille ou non). Une même faille ne rapporte qu'une fois.
+ */
 export function scoreCoach(etat) {
   let score = 0;
   const justifies = new Set();
+  const fausses = new Set();
   for (const d of etat.journalCoach) {
     if (d.decision === 'solution') score += BAREME.coach.solution;
     else if (d.decision === 'valider') score += d.erreur ? BAREME.coach.validerErreur : BAREME.coach.validerCorrect;
-    else if (d.decision === 'renvoyer' && d.erreur && !justifies.has(d.contexte)) {
-      score += BAREME.coach.renvoiJustifie;
+    else if (['renvoyer', 'faille'].includes(d.decision) && (d.erreur || d.decision === 'faille') && !justifies.has(d.contexte)) {
+      score += d.decision === 'faille' ? BAREME.coach.failleTrouvee : BAREME.coach.renvoiJustifie;
       justifies.add(d.contexte);
+    } else if (d.decision === 'fausseAlerte' && !fausses.has(d.contexte)) {
+      score += BAREME.coach.fausseAlerte;
+      fausses.add(d.contexte);
     }
   }
   return { score, renvoisJustifies: justifies.size };
@@ -416,7 +614,7 @@ export function scoreCoach(etat) {
 export function calculerScore(etat) {
   const simules = etat.cycles.filter((c) => c.semaine);
 
-  // Apprentissage : prédictions, conclusions, notes (rien pour un cycle « tout réorganiser »)
+  // Apprentissage : prédictions et conclusions (rien pour un cycle « tout réorganiser »)
   let apprentissage = 0;
   const ecarts = [];
   for (const c of simules) {
@@ -424,10 +622,11 @@ export function calculerScore(etat) {
     ecarts.push(ecart);
     if (c.carte === ID_REORGANISER) continue;
     apprentissage += pointsPrediction(ecart);
-    if (c.conclusion?.juste) apprentissage += BAREME.conclusionJuste;
-    if (c.note?.trim()) apprentissage += BAREME.noteLibre;
+    // Conclusion tirée des données (section 23.7) : le goulot, puis la décision
+    if (c.conclusion?.goulotJuste) apprentissage += BAREME.conclusion.goulot;
+    if (c.conclusion?.decisionJuste) apprentissage += BAREME.conclusion.decision;
   }
-  // Acte 5 : 10 points par réponse juste ou estimation à moins de 20 %
+  // Acte 5 : 10 points par bonne réponse (section 23.8)
   const casReel = scoreCasReel(etat);
   apprentissage += casReel.points;
 
@@ -441,9 +640,12 @@ export function calculerScore(etat) {
   const remonte = simules.some((c) => c.carte === 'remonter-direction');
   // Bonnes décisions lors des événements surprise (bible, section 9)
   const decisions = (etat.evenements ?? []).filter((ev) => ev.juste).reduce((s, ev) => s + (BAREME.evenementJuste[ev.id] ?? 0), 0);
+  // Défis éclair réussis (section 23.10)
+  const eclairs = defisEclair(etat).filter((d) => d.resultat === true).length;
   const b = BAREME.rigueur;
   const pointsRigueur = trisJustes(etat) * b.triJuste + criteres * b.critereCible + sansPiege * b.cycleSansPiege
-    + coach.score + retours * BAREME.retourArriere + (remonte ? BAREME.remonterDirection : 0) + decisions;
+    + coach.score + retours * BAREME.retourArriere + (remonte ? BAREME.remonterDirection : 0) + decisions
+    + eclairs * BAREME.defiEclair;
 
   // Résultat : gain des cycles 1 à 3 rapporté au gain possible, puis part de la crise des lits compensée
   const c13 = simules.filter((c) => c.numero <= 3);
@@ -470,6 +672,7 @@ export function calculerScore(etat) {
     ecartMoyen: ecarts.length ? ecarts.reduce((s, e) => s + e, 0) / ecarts.length : null,
     coach,
     casReel,
+    eclairs,
     pieges: simules.filter((c) => estPiege(c.carte)).length,
   };
 }
@@ -489,6 +692,7 @@ export function badges(etat, score = calculerScore(etat)) {
     econome: Boolean(etat.cible.atteinte) && etat.cible.atteinte.budgetDepense < 30,
     sangFroid: (etat.evenements ?? []).some((ev) => ev.juste),
     cible: Boolean(etat.cible.atteinte),
+    eclair: score.eclairs >= BAREME.badgeEclair,
   };
 }
 
