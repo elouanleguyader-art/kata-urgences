@@ -6,13 +6,13 @@
  * (resultat, depart, crise) sont fournis par l'action. Les mêmes actions rejouées donnent la même partie.
  */
 
-import { ACTE1, ACTE2, ACTE3, ACTE5, TUTORIEL, ORDRE_POSTES, EVENEMENTS_TEXTES, BAREME, ETAPES } from '../donnees/contenu.js';
+import { ACTE1, ACTE2, ACTE3, ACTE5, TUTORIEL, ORDRE_POSTES, EVENEMENTS_TEXTES, BAREME } from '../donnees/contenu.js';
 import { VARIANTES, OBSTACLES, DEPART, EVENEMENTS, numeroEvenementAuto } from '../donnees/scenario.js';
 import {
   ID_REORGANISER, infoAction, cycleCourant, decrireCarte, cartesPourObstacle, preparerSemaine,
   analyserCible, cibleAtteinte, peutRevenir, bornesPrediction, questionCasReel, casReelRevele,
   reponseJuste, visiteTerminable, nettoyerNom, embleme, couleur, faillesCoaching, jugerCoaching,
-  goulots, decisionsJustes, relancesDuVerdict,
+  decisionsJustes, relancesDuVerdict,
 } from './selecteurs.js';
 
 /**
@@ -305,6 +305,8 @@ export function reduire(etat, action) {
     // --- Acte 1 : le défi --------------------------------------------------
     case 'DIALOGUE_SUIVANT':
       if (etat.phase !== 'defi-dialogue') return etat;
+      // À deux appareils, deux appuis simultanés ne doivent pas sauter une bulle (section 24.3)
+      if (action.depuis !== undefined && action.depuis !== etat.defi.bulle) return etat;
       if (e.defi.bulle < ACTE1.bulles.length - 1) e.defi.bulle += 1;
       else e.phase = 'defi-blocs';
       return e;
@@ -539,17 +541,12 @@ export function reduire(etat, action) {
       e.phase = 'conclusion';
       return e;
     // --- Conclusion tirée des données (section 23.7) --------------------------
-    case 'GOULOT_CHOISI':
-      if (etat.phase !== 'conclusion' || cycle.conclusion || !ETAPES[action.etape]) return etat;
-      cycle.conclusion = {
-        goulot: action.etape, goulotJuste: goulots(cycle.semaine.resultat).includes(action.etape), decision: null, decisionJuste: null,
-      };
-      return e;
+    // MODIFIÉ le 04/12/2026 (section 24.4) : la question « Où est le goulot ? » est retirée (la réponse était
+    // toujours la plus longue barre, sous les yeux du joueur). Il ne reste que « Garder, ajuster ou abandonner ? ».
     case 'DECISION_CHOISIE':
-      if (etat.phase !== 'conclusion' || !cycle.conclusion || cycle.conclusion.decision) return etat;
+      if (etat.phase !== 'conclusion' || cycle.conclusion?.decision) return etat;
       if (!['garder', 'ajuster', 'abandonner'].includes(action.decision)) return etat;
-      cycle.conclusion.decision = action.decision;
-      cycle.conclusion.decisionJuste = decisionsJustes(cycle).includes(action.decision);
+      cycle.conclusion = { decision: action.decision, decisionJuste: decisionsJustes(cycle).includes(action.decision) };
       return e;
     case 'RETOUR_ARRIERE':
       if (etat.phase !== 'conclusion' || !peutRevenir(cycle)) return etat;

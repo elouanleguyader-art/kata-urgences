@@ -321,7 +321,8 @@ export function typeResultat(cycle) {
 }
 
 // ---------------------------------------------------------------------------
-// Conclusion tirée des données (section 23.7) : le goulot, puis garder, ajuster ou abandonner
+// Conclusion tirée des données (section 23.7) : garder, ajuster ou abandonner. La question « Où est le goulot ? »
+// est retirée le 04/12/2026 (section 24.4) ; le goulot reste calculé pour l'écran de résultat et le storyboard.
 // ---------------------------------------------------------------------------
 
 /** Écart en dessous duquel deux attentes sont tenues pour égales (le goulot peut alors être l'une ou l'autre). */
@@ -338,20 +339,6 @@ export function goulots(situation) {
   const attentes = ETAPES_GOULOT.map((cle) => ({ cle, valeur: valeurEtape(situation, cle) }));
   const max = Math.max(...attentes.map((a) => a.valeur));
   return attentes.filter((a) => a.valeur >= max - EGALITE_GOULOT).sort((a, b) => b.valeur - a.valeur).map((a) => a.cle);
-}
-
-/**
- * Le tableau de la question « Où est le goulot maintenant ? » : les 4 étapes les plus chargées avant ou après
- * l'expérience, dans l'ordre du parcours patient (et non triées : il faut lire les chiffres pour répondre).
- */
-export function etapesConclusion(cycle) {
-  const apres = cycle.semaine.resultat;
-  const lignes = ETAPES_GOULOT.map((cle) => ({ cle, avant: valeurEtape(cycle.avant, cle), apres: valeurEtape(apres, cle) }));
-  const retenues = new Set([...lignes].sort((a, b) => Math.max(b.avant, b.apres) - Math.max(a.avant, a.apres)).slice(0, 4).map((l) => l.cle));
-  // Le goulot, avant comme après, figure toujours dans le tableau
-  retenues.add(goulots(cycle.avant)[0]);
-  retenues.add(goulots(apres)[0]);
-  return lignes.filter((l) => retenues.has(l.cle));
 }
 
 /** Les décisions justes selon le type de résultat (textes : ACTE4.conclusion.explications). */
@@ -551,7 +538,7 @@ const DEFIS = [
     id: 'cycle4', acte: 4, cycle: 4,
     juger: (e) => {
       const c = e.cycles[3]?.conclusion;
-      return c?.decision ? Boolean(c.goulotJuste && c.decisionJuste) : null;
+      return c?.decision ? Boolean(c.decisionJuste) : null; // MODIFIÉ le 04/12/2026 : plus de goulot (section 24.4)
     },
   },
   {
@@ -622,8 +609,7 @@ export function calculerScore(etat) {
     ecarts.push(ecart);
     if (c.carte === ID_REORGANISER) continue;
     apprentissage += pointsPrediction(ecart);
-    // Conclusion tirée des données (section 23.7) : le goulot, puis la décision
-    if (c.conclusion?.goulotJuste) apprentissage += BAREME.conclusion.goulot;
+    // Conclusion tirée des données (sections 23.7 et 24.4) : la décision vaut 20 points depuis le 04/12/2026
     if (c.conclusion?.decisionJuste) apprentissage += BAREME.conclusion.decision;
   }
   // Acte 5 : 10 points par bonne réponse (section 23.8)
