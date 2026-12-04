@@ -21,6 +21,9 @@ body.corps-animateur { margin: 0; min-height: 100vh; overflow: hidden; backgroun
 .proj .rail li { font-size: 15px; padding-top: 28px; }
 .proj .rail::before, .proj .rail::after { top: 8px; height: 8px; }
 .proj .rail li::before { width: 22px; height: 22px; margin-left: -11px; top: 1px; }
+/* Pendant la partie, le nombre de binômes à chaque étape, dans la pastille (section 24.5) */
+.proj .rail li.avec-nb::before { background: var(--role); border-color: var(--role); }
+.rail-nb { position: absolute; top: 1px; left: 50%; z-index: 2; display: grid; place-items: center; width: 22px; height: 22px; margin-left: -11px; color: #fff; font: 700 13px/1 var(--f-signal); }
 .chrono-grand { flex: none; min-width: 150px; padding: 10px 18px; border-radius: 10px; background: var(--encre); color: #fff; text-align: right; }
 .chrono-grand span { display: block; font: 600 14px/1.1 var(--f-signal); opacity: .85; }
 .chrono-grand strong { font: 700 40px/1 var(--f-signal); letter-spacing: .02em; font-variant-numeric: tabular-nums; }

@@ -4,32 +4,38 @@
  */
 
 import {
-  ACTES, ANIMATEUR, CONNEXION, EVENEMENTS_TEXTES, OBSTACLES_TEXTES, QUESTIONS_DEBAT, AVERTISSEMENT_LIEU,
+  ACTES, ANIMATEUR, CONNEXION, EVENEMENTS_TEXTES, OBSTACLES_TEXTES, QUESTIONS_DEBAT, AVERTISSEMENT_LIEU, SALLE_JOUEURS,
 } from '../donnees/contenu.js';
 import { evenementAffiche, binomeComplet, cycleCourant, equipe } from '../etat/selecteurs.js';
 import {
-  ACTE_BILAN, ACTE_EVENEMENTS, defiCollectif, classement, chiffresDeLaSalle, retardSurLaSalle, evenementsAutoActifs,
-  nomPourLaSalle,
+  ACTE_BILAN, PARTIE_EN_COURS, defiCollectif, classement, chiffresDeLaSalle, evenementsAutoActifs, nomPourLaSalle,
+  partieLancee, partieEnCours, acteDuBinome,
 } from '../etat/salle.js';
 import { esc, ico, hm, duree, mmss, blason } from '../ui/composants.js';
 
 const A = ANIMATEUR;
 /** Au-delà de 2 minutes sans aucun geste, un binôme est signalé « bloqué » (maquette). AJOUT */
 export const DELAI_BLOQUE = 2 * 60000;
+/** Pendant la partie, le classement provisoire et « Ce que fait la salle » se relaient toutes les 15 s. AJOUT du 04/12/2026 */
+const ALTERNANCE = 15000;
 
 const ICONES_EVENEMENTS = {
   grippe: 'virus', panne: 'ecran', absente: 'absent', accident: 'ambulance', ars: 'badge-ars', journaliste: 'camera',
 };
 
-const titreActe = (n) => (n === ACTE_BILAN ? ACTES.bilan.titre : ACTES[n]?.titre ?? '');
 export const titreEvenement = (id) => EVENEMENTS_TEXTES[id]?.titre ?? id;
-const dureeActe = (n) => (n === ACTE_BILAN ? ACTES.bilan.duree : ACTES[n]?.duree ?? 0);
+/** Durée de la partie, des actes 1 à 5 (20 min) : le chrono de la salle une fois la partie lancée. */
+const DUREE_PARTIE = [1, 2, 3, 4, 5].reduce((s, n) => s + ACTES[n].duree, 0);
+/** Durée d'une étape de la salle : connexion, partie (actes 1 à 5) ou bilan. */
+const dureeEtape = (n) => (n === ACTE_BILAN ? ACTES.bilan.duree : n >= PARTIE_EN_COURS ? DUREE_PARTIE : ACTES[0].duree);
+/** Début de l'étape en cours (une salle enregistrée avant le 04/12/2026 garde le lancement de son acte 1). */
+const debutEtape = (salle) => (partieEnCours(salle) ? salle.lancements[PARTIE_EN_COURS] ?? salle.lancements[salle.acte] : salle.lancements[salle.acte]);
 
-/** Temps restant de l'acte lancé (négatif une fois dépassé). */
+/** Temps restant de l'étape en cours (négatif une fois dépassé). */
 export function resteActe(salle, maintenant) {
-  const debut = salle.lancements[salle.acte];
+  const debut = debutEtape(salle);
   if (debut === undefined) return null;
-  return dureeActe(salle.acte) * 60000 - (maintenant - debut);
+  return dureeEtape(salle.acte) * 60000 - (maintenant - debut);
 }
 
 export const texteReste = (reste) => (reste === null ? '' : reste >= 0 ? mmss(reste) : `+${mmss(-reste)}`);
@@ -38,33 +44,56 @@ export const texteReste = (reste) => (reste === null ? '' : reste >= 0 ? mmss(re
 // En-tête : lieu, acte, rail des 7 étapes, chrono
 // ---------------------------------------------------------------------------
 
-function entete(salle, maintenant) {
+/**
+ * Le rail des 7 étapes. Pendant la partie (section 24.5), chaque binôme avance à son rythme : le rail montre combien
+ * de binômes sont à chaque étape, et la ligne avance jusqu'au binôme le plus en retard.
+ */
+function railSalle(salle, binomes) {
+  if (!partieEnCours(salle) || !binomes.length) {
+    const items = A.rail.map((t, i) => `<li class="${i < salle.acte ? 'fait' : i === salle.acte ? 'ici' : ''}">${esc(t)}</li>`).join('');
+    return `<ol class="rail" style="--n: ${salle.acte}" aria-label="${esc(A.titreActe(salle.acte))}">${items}</ol>`;
+  }
+  const actes = binomes.map((b) => acteDuBinome(b.etat));
+  const plusLent = Math.min(...actes);
+  const items = A.rail.map((t, i) => {
+    const n = actes.filter((a) => a === i).length;
+    const classe = n ? 'ici avec-nb' : i < plusLent ? 'fait' : '';
+    return `<li class="${classe}">${esc(t)}${n ? `<b class="rail-nb" title="${esc(A.railAide(n))}">${n}</b>` : ''}</li>`;
+  }).join('');
+  return `<ol class="rail" style="--n: ${plusLent}" aria-label="${esc(A.titreActe(salle.acte))}">${items}</ol>`;
+}
+
+function entete(salle, maintenant, binomes = []) {
   const reste = resteActe(salle, maintenant);
-  const items = A.rail.map((t, i) => `<li class="${i < salle.acte ? 'fait' : i === salle.acte ? 'ici' : ''}">${esc(t)}</li>`).join('');
   return `<header class="proj-haut">
     <div class="proj-titre"><span class="signe-h" aria-hidden="true">H</span>
-      <div><p>${esc(A.lieu)}</p><h1 tabindex="-1" data-titre>${esc(A.titreActe(salle.acte, titreActe(salle.acte).toLowerCase()))}</h1></div></div>
-    <ol class="rail" style="--n: ${salle.acte}" aria-label="${esc(A.titreActe(salle.acte, titreActe(salle.acte)))}">${items}</ol>
+      <div><p>${esc(A.lieu)}</p><h1 tabindex="-1" data-titre>${esc(A.titreActe(salle.acte))}</h1></div></div>
+    ${railSalle(salle, binomes)}
     <div class="chrono-grand ${reste !== null && reste < 0 ? 'depasse' : ''}"><span>${esc(A.tempsRestant)}</span><strong data-chrono>${texteReste(reste)}</strong></div>
   </header>`;
 }
 
 // ---------------------------------------------------------------------------
-// Pilotage : lancer l'acte suivant, son, fermer la session
+// Pilotage : lancer la partie, afficher le podium, son, fermer la session
+// MODIFIÉ le 04/12/2026 (section 24.5) : un seul lancement, au lieu d'un bouton par acte
 // ---------------------------------------------------------------------------
 
 function pilotage(salle, nombre, { son }) {
-  const suivant = salle.acte + 1;
-  const lancer = suivant <= ACTE_BILAN
-    ? `<button type="button" class="btn-lancer" data-cmd="lancer" data-focus="lancer">${ico('play')}${esc(A.lancer(suivant, titreActe(suivant)))}</button>`
-    : '';
-  const bilan = salle.acte === ACTE_BILAN
-    ? `<button type="button" class="btn-lancer" data-cmd="basculerDebat" data-focus="debat">${ico('bulle')}${esc(A.bilan.debat)}</button>`
-    : '';
+  // Pendant la partie, l'animateur n'a plus rien à lancer : le bouton du podium reste discret, dans la rangée du bas
+  let action = '';
+  let podium = '';
+  if (!partieLancee(salle)) {
+    action = `<button type="button" class="btn-lancer" data-cmd="lancer" data-focus="lancer">${ico('play')}${esc(A.lancer)}</button>`;
+  } else if (partieEnCours(salle)) {
+    podium = `<button type="button" class="btn-petit" data-cmd="podium" data-focus="podium" title="${esc(A.podiumAuto)}">${ico('medaille')}${esc(A.podium)}</button>`;
+  } else {
+    action = `<button type="button" class="btn-lancer" data-cmd="basculerDebat" data-focus="debat">${ico('bulle')}${esc(A.bilan.debat)}</button>`;
+  }
   return `<section class="panneau pilotage" aria-label="Pilotage">
     <p class="pilotage-etat">${ico('personnes')}${esc(A.nbBinomes(nombre))}</p>
-    ${lancer}${bilan}
+    ${action}
     <div class="pilotage-bas">
+      ${podium}
       <button type="button" class="btn-petit" data-cmd="son" data-focus="son" aria-pressed="${son}">${ico(son ? 'son' : 'muet')}${esc(son ? A.son.actif : A.son.coupe)}</button>
       <button type="button" class="btn-petit" data-cmd="evenementsAuto" data-focus="evenements-auto" aria-pressed="${evenementsAutoActifs(salle)}" title="${esc(A.evenementsAuto.aide)}">${ico(evenementsAutoActifs(salle) ? 'alerte' : 'croix')}${esc(evenementsAutoActifs(salle) ? A.evenementsAuto.actifs : A.evenementsAuto.coupes)}</button>
       <button type="button" class="btn-petit" data-cmd="fermer">${ico('croix')}${esc(A.fermer)}</button>
@@ -106,10 +135,9 @@ export function statutBinome(b, salle, maintenant) {
   const cycle = cycleCourant(etat);
   const n = cycle?.numero ?? 1;
   if (evenementAffiche(etat)) return { type: 'evt', icone: 'alerte', texte: C.evenement };
-  // En retard sur l'acte lancé : le jeu terminera l'acte à sa place après un court délai (section 7)
-  if (retardSurLaSalle(salle, etat)) return { type: 'bloque', icone: 'horloge', texte: C.retard };
-  const enAttenteAnimateur = etat.phase === 'rideau' && salle.acte < etat.rideau;
-  const bloque = salle.acte >= 1 && salle.acte < ACTE_BILAN && etat.phase !== 'fin' && !enAttenteAnimateur
+  // Seul le rideau de l'acte 1 attend l'animateur (le lancement de la partie, section 24.5)
+  const enAttenteAnimateur = etat.phase === 'rideau' && etat.rideau === 1 && !partieLancee(salle);
+  const bloque = partieLancee(salle) && etat.phase !== 'fin' && !enAttenteAnimateur
     && etat.phase !== 'binome' && maintenant - b.modifie > DELAI_BLOQUE;
   if (bloque) return { type: 'bloque', icone: 'alerte', texte: C.bloque(Math.floor((maintenant - b.modifie) / 60000)), alerte: true };
   switch (etat.phase) {
@@ -165,8 +193,9 @@ function grilleBinomes(binomes, salle, maintenant) {
 // Colonne de droite : événements, chiffres de la salle, classement
 // ---------------------------------------------------------------------------
 
+/** Les événements surprise : disponibles toute la partie, ils touchent chaque binôme à son acte 4 (section 24.5). */
 function evenements(salle) {
-  const ouverts = salle.acte === ACTE_EVENEMENTS;
+  const ouverts = partieEnCours(salle);
   const boutons = Object.entries(EVENEMENTS_TEXTES).map(([id, t]) => {
     const fait = salle.evenements.some((ev) => ev.id === id);
     return `<button type="button" class="evt ${fait ? 'fait' : ''}" data-cmd="declencher" data-evenement="${id}" data-focus="evt-${id}" ${!ouverts || fait ? 'disabled' : ''}>
@@ -251,16 +280,18 @@ function scanner(qr, local) {
 
 export function tableau(salle, binomes, { maintenant, son, adresse, qr = '', local = false }) {
   const etats = binomes.map((b) => b.etat);
-  const droite = salle.acte === ACTE_EVENEMENTS
-    ? `${evenements(salle)}${podiumCourt(binomes, salle)}`
-    : `${chiffres(etats)}${salle.acte > ACTE_EVENEMENTS ? podiumCourt(binomes, salle) : ''}`;
+  const lancee = partieLancee(salle);
+  // Pendant la partie (section 24.5) : les événements, puis, en alternance toutes les 15 s, le classement provisoire
+  // et ce que fait la salle (la colonne n'a pas la place pour les deux)
+  const classementOuChiffres = (Math.floor(maintenant / ALTERNANCE) % 2 === 0 && podiumCourt(binomes, salle)) || chiffres(etats, 2);
+  const droite = lancee ? `${evenements(salle)}${classementOuChiffres}` : scanner(qr, local);
   return `<div class="proj">
-    ${entete(salle, maintenant)}
+    ${entete(salle, maintenant, binomes)}
     <div class="proj-gauche">
-      ${salle.acte === 0 ? rejoindre(adresse) : collectif(etats)}
+      ${lancee ? collectif(etats) : rejoindre(adresse)}
       ${grilleBinomes(binomes, salle, maintenant)}
     </div>
-    <aside class="cote">${pilotage(salle, binomes.length, { son })}${salle.acte === 0 ? scanner(qr, local) : droite}</aside>
+    <aside class="cote">${pilotage(salle, binomes.length, { son })}${droite}</aside>
   </div>`;
 }
 
@@ -283,7 +314,7 @@ export function bilan(salle, binomes, { maintenant, son, depuis = maintenant }) 
   const deja = Math.max(0, Math.round(maintenant - depuis));
   const tous = liste.map((c, i) => ligneClassement(c, i, c.fini ? c.total : `${c.total} · ${esc(A.bilan.enCours)}`)).join('');
   return `<div class="proj">
-    ${entete(salle, maintenant)}
+    ${entete(salle, maintenant, binomes)}
     <div class="proj-gauche bilan-gauche">
       <section class="podium-grand" aria-label="${esc(A.bilan.podium)}" style="--deja: ${deja}ms"><ol>${marches}</ol></section>
       ${collectif(binomes.map((b) => b.etat))}
@@ -294,9 +325,9 @@ export function bilan(salle, binomes, { maintenant, son, depuis = maintenant }) 
   </div>`;
 }
 
-export function debat(salle, { maintenant }) {
+export function debat(salle, { maintenant, binomes = [] }) {
   return `<div class="proj proj-debat">
-    ${entete(salle, maintenant)}
+    ${entete(salle, maintenant, binomes)}
     <section class="debat"><h2>${esc(A.bilan.debat)}</h2>
       <ol>${QUESTIONS_DEBAT.map((q) => `<li>${esc(q)}</li>`).join('')}</ol>
       <button type="button" class="btn-petit" data-cmd="basculerDebat" data-autofocus>${esc(A.bilan.retour)}</button>
@@ -304,14 +335,20 @@ export function debat(salle, { maintenant }) {
   </div>`;
 }
 
-/** Annonce en plein écran : un acte qui commence, ou un événement surprise. */
+/** Annonce en plein écran : la partie qui commence, le bilan, ou un événement surprise. */
 export function annonce(a) {
-  if (a.type === 'acte') {
-    const acte = a.acte === ACTE_BILAN ? ACTES.bilan : ACTES[a.acte];
+  if (a.type === 'lancement') {
     return `<div class="annonce annonce-acte" role="status">
-      <p class="numero">${esc(a.acte === ACTE_BILAN ? A.rail[6] : `Acte ${a.acte}`)}</p>
-      <p class="annonce-titre">${esc(acte.titre)}</p>
-      <p class="sous">${esc(acte.sousTitre ?? '')}</p>
+      <p class="numero">${esc(A.titreActe(PARTIE_EN_COURS))}</p>
+      <p class="annonce-titre">${esc(A.annonceLancement)}</p>
+      <p class="sous">${esc(SALLE_JOUEURS.attenteActeNote)}</p>
+    </div>`;
+  }
+  if (a.type === 'bilan') {
+    return `<div class="annonce annonce-acte" role="status">
+      <p class="numero">${esc(A.rail[6])}</p>
+      <p class="annonce-titre">${esc(ACTES.bilan.titre)}</p>
+      <p class="sous">${esc(ACTES.bilan.sousTitre ?? '')}</p>
     </div>`;
   }
   const t = EVENEMENTS_TEXTES[a.evenement];

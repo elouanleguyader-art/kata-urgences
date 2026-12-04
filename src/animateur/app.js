@@ -2,18 +2,24 @@
  * Kata Urgences : l'écran animateur, projeté au mur (cahier des charges, section 8).
  *
  * - Il ouvre une session : les binômes créés ensuite lui sont rattachés.
- * - Il lance chaque acte pour toute la salle ; les binômes attendent ce lancement devant le rideau de l'acte.
+ * - Il lance la partie une fois pour toute la salle ; les binômes attendent ce lancement devant le rideau de l'acte 1,
+ *   puis chacun joue les actes 1 à 5 à son rythme (MODIFIÉ le 04/12/2026, cahier des charges, section 24.5 : avant,
+ *   l'animateur lançait chaque acte).
  * - Il suit chaque binôme en direct (une carte chacun), le défi collectif et le classement provisoire.
- * - Il déclenche les événements surprise pendant l'acte 4.
- * - Au bilan, il affiche le podium, écrit le classement et le défi collectif dans la salle (les joueurs les voient
- *   sur leur écran de fin), puis les questions de débat.
+ * - Il peut déclencher les événements surprise pendant toute la partie : ils touchent chaque binôme à son acte 4.
+ * - Il écrit le classement et le défi collectif dans la salle dès le lancement (les joueurs les voient sur leur écran
+ *   de fin, provisoires tant que d'autres jouent). Le podium s'affiche tout seul quand tous les binômes ont fini, ou
+ *   plus tôt par un bouton ; puis les questions de débat.
  *
  * La salle et les binômes passent par Firebase dès que src/reseau/config-firebase.js est rempli. Sinon (mode
  * développement), l'écran animateur doit être un onglet du même navigateur que les joueurs (src/reseau/).
  */
 
 import { creerMagasinPartage, lireEtatDocument } from '../etat/magasin-partage.js';
-import { reduireSalle, etatInitialSalle, VERSION_SALLE, ACTE_BILAN, calculerBilan, evenementsAutoActifs } from '../etat/salle.js';
+import {
+  reduireSalle, etatInitialSalle, VERSION_SALLE, ACTE_BILAN, calculerBilan, evenementsAutoActifs, partieLancee,
+  partieEnCours, tousFinis,
+} from '../etat/salle.js';
 import { VERSION } from '../etat/regles.js';
 import { ANIMATEUR, ACTES, CONNEXION } from '../donnees/contenu.js';
 import { ouvrirCanalSalle, suivreBinomes, NOM_RESEAU } from '../reseau/reseau.js';
@@ -99,7 +105,7 @@ function rendre() {
     html = vues.accueil(adresseJeu, { enLigne: NOM_RESEAU === 'firebase' });
     cle = 'accueil';
   } else if (s.acte === ACTE_BILAN && ui.vue === 'debat') {
-    html = vues.debat(s, { maintenant });
+    html = vues.debat(s, { maintenant, binomes: liste });
     cle = 'debat';
   } else if (s.acte === ACTE_BILAN) {
     // Le podium s'anime depuis la première arrivée sur le bilan (ou le retour depuis les questions de débat)
@@ -136,6 +142,7 @@ function planifierRendu() {
     rendrePrevu = false;
     rendre();
     ecrireBilan();
+    podiumSiTousFinis();
   }, 30);
 }
 
@@ -160,7 +167,7 @@ function annoncer(texte) {
   setTimeout(() => { zoneAnnonce.textContent = texte; }, 60);
 }
 
-/** Annonce plein écran sur la toile : quelques secondes pour un acte, jusqu'au clic pour un événement. */
+/** Annonce plein écran sur la toile : quelques secondes pour le lancement et le bilan, jusqu'au clic pour un événement. */
 function montrerAnnonce(annonce, dureeMs = null) {
   ui.annonce = annonce;
   clearTimeout(montrerAnnonce.minuterie);
@@ -172,12 +179,37 @@ function montrerAnnonce(annonce, dureeMs = null) {
 // Bilan : l'écran animateur calcule le classement et le défi collectif, et les écrit dans la salle
 // ---------------------------------------------------------------------------
 
+// MODIFIÉ le 04/12/2026 (section 24.5) : écrit dès le lancement de la partie, et plus seulement au bilan. Un binôme
+// qui finit avant les autres voit ainsi son rang provisoire sur son écran de fin.
 function ecrireBilan() {
   const s = salle.lire();
-  if (s.acte !== ACTE_BILAN) return;
+  if (!partieLancee(s)) return;
   const bilan = calculerBilan(binomesDeLaSession(), s);
   if (JSON.stringify(bilan) === JSON.stringify(s.bilan)) return;
   salle.envoyer({ type: 'BILAN_MIS_A_JOUR', bilan }).catch((erreur) => console.error(erreur));
+}
+
+/** Affiche le podium sur l'écran projeté. Les binômes qui jouent encore continuent leur partie. */
+async function afficherBilan() {
+  if (ui.bilanEnCours) return;
+  ui.bilanEnCours = true;
+  try {
+    const ok = await salle.envoyer({ type: 'BILAN_AFFICHE', instant: Date.now() });
+    if (!ok) return;
+    ui.vue = 'podium';
+    fanfare();
+    montrerAnnonce({ type: 'bilan' }, mouvementReduit.matches ? 1500 : 3500);
+    annoncer(ACTES.bilan.titre);
+  } finally {
+    ui.bilanEnCours = false;
+  }
+}
+
+/** Le podium s'affiche tout seul quand tous les binômes de la session ont fini (section 24.5). */
+function podiumSiTousFinis() {
+  const s = salle.lire();
+  if (!partieEnCours(s) || !tousFinis(binomesDeLaSession().map((b) => b.etat))) return;
+  afficherBilan().catch((erreur) => console.error(erreur));
 }
 
 // ---------------------------------------------------------------------------
@@ -188,21 +220,21 @@ const nouvelleSession = () => `${Date.now().toString(36)}-${Math.random().toStri
 
 const COMMANDES = {
   ouvrir: () => salle.envoyer({ type: 'SESSION_OUVERTE', session: nouvelleSession(), instant: Date.now() }),
+  // MODIFIÉ le 04/12/2026 (section 24.5) : un seul lancement, pour toute la partie (avant : un par acte)
   async lancer() {
-    const s = salle.lire();
-    const acte = s.acte + 1;
     // eslint-disable-next-line no-alert
-    if (!window.confirm(A.confirmerLancer(acte))) return;
-    const lance = await salle.envoyer({ type: 'ACTE_LANCE', acte, instant: Date.now() });
+    if (!window.confirm(A.confirmerLancer)) return;
+    const lance = await salle.envoyer({ type: 'PARTIE_LANCEE', instant: Date.now() });
     if (!lance) return;
-    if (acte === ACTE_BILAN) {
-      ui.vue = 'podium';
-      fanfare();
-    } else {
-      jingleActe();
-    }
-    montrerAnnonce({ type: 'acte', acte }, mouvementReduit.matches ? 1500 : 3500);
-    annoncer(A.titreActe(acte, acte === ACTE_BILAN ? ACTES.bilan.titre : ACTES[acte].titre));
+    jingleActe();
+    montrerAnnonce({ type: 'lancement' }, mouvementReduit.matches ? 1500 : 3500);
+    annoncer(A.annonceLancement);
+  },
+  /** Affiche le podium avant que tous les binômes aient fini (AJOUT du 04/12/2026). */
+  async podium() {
+    // eslint-disable-next-line no-alert
+    if (!window.confirm(A.confirmerPodium)) return;
+    await afficherBilan();
   },
   async declencher(d) {
     const { evenement } = d;
