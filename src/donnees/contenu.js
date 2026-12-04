@@ -914,7 +914,7 @@ export const CARTES_TEXTES = {
     effets: [{ texte: 'Le scanner n\'était occupé que 41 % du temps. Moral −5 (« Encore un achat inutile… »).' }],
   },
   'salon-sortie': {
-    titre: 'Salon de sortie', detail: ': installer les patients en attente de lit dans un espace dédié', charge: 'Un espace à aménager', poste: 'box',
+    titre: 'Salon de sortie', detail: 'Installer les patients en attente de lit dans un espace dédié', // MODIFIÉ le 04/12/2026 : sans le « : » du début (section 24.2) charge: 'Un espace à aménager', poste: 'box',
     effets: [{ texte: 'Les box se libèrent, mais Mme Petit attend toujours son lit : le problème de fond reste entier.' }],
   },
   'liberer-lits': {
@@ -1121,21 +1121,18 @@ export const ACTE4 = {
   },
   /**
    * Conclusion tirée des données (cahier des charges, section 23.7). MODIFIÉ : les 3 conclusions à choisir
-   * (juste, généralisation, coupable) sont remplacées par deux questions dont la réponse change à chaque cycle.
+   * (juste, généralisation, coupable) sont remplacées par une question dont la réponse change à chaque cycle.
+   * MODIFIÉ le 04/12/2026 (section 24.4) : la question « Où est le goulot maintenant ? » est retirée, car la réponse
+   * était toujours la plus longue barre du tableau. Le goulot n'est plus qu'une information, au-dessus de la décision.
    */
   conclusion: {
     titre: "Ce que j'ai appris", // bible
     suivant: 'Passer au cycle suivant', // AJOUT
     terminer: "Terminer l'acte 4", // AJOUT
+    points: (n) => `+${n} points d'apprentissage.`, // AJOUT
     goulot: {
-      question: 'Où est le goulot maintenant ?', // AJOUT
-      consigne: "Touchez l'étape où les patients attendent le plus, après votre expérience.", // AJOUT
-      horsLit: "L'attente d'un lit dépend des étages, pas de l'équipe : elle n'est pas dans le tableau.", // AJOUT
-      colonnes: ['Étape', 'Avant', 'Après'], // AJOUT
       deplace: (avant, apres) => `Le goulot s'est déplacé : il était à l'étape « ${avant} », il est maintenant à « ${apres} ». C'est là qu'il faudra regarder.`, // AJOUT
       inchange: (etape) => `Le goulot n'a pas bougé : « ${etape} ». Il résiste encore.`, // AJOUT
-      faux: (etape) => `Pas tout à fait : regardez la colonne « Après ». La plus longue attente est « ${etape} ».`, // AJOUT
-      points: (n) => `+${n} points d'apprentissage.`, // AJOUT
       note: (etape) => `Goulot : ${etape.toLowerCase()}.`, // AJOUT (storyboard, colonne « Appris »)
     },
     decision: {
@@ -1436,8 +1433,11 @@ export const BAREME = {
     { ecartMax: 20, points: 20 },
     { ecartMax: 40, points: 10 },
   ],
-  /** Conclusion d'un cycle (section 23.7) : goulot bien lu, puis bonne décision. MODIFIÉ : 20 points pour la juste. */
-  conclusion: { goulot: 10, decision: 10 },
+  /**
+   * Conclusion d'un cycle (section 23.7) : la bonne décision. MODIFIÉ le 04/12/2026 (section 24.4) : la question du
+   * goulot (10 points) est retirée, la décision vaut 20 points au lieu de 10. Le total par cycle ne change pas.
+   */
+  conclusion: { decision: 20 },
   /** Score de coach. */
   coach: {
     renvoiJustifie: 15, validerErreur: -10, validerCorrect: 5, solution: -20,
@@ -1593,7 +1593,7 @@ export const VERROUS = {
   postesMinimum: (vus, min) => `Visitez au moins ${min} postes avant de conclure (${vus} sur ${min}).`,
   prediction: 'Faites votre prédiction : déplacez le curseur.',
   carte: 'Choisissez d\'abord une expérience.',
-  conclusion: 'Répondez d\'abord aux deux questions.',
+  conclusion: 'Choisissez d\'abord : garder, ajuster ou abandonner.', // MODIFIÉ le 04/12/2026 (section 24.4)
   partenaire: 'Attendez que votre partenaire rejoigne le binôme.',
   /** Temps de lecture (ms) avant que le bouton s'ouvre : résultat d'un cycle, extrait de l'acte 5, verdict du coach, relances. */
   delaisLecture: { resultat: 6000, extrait: 10000, coach: 6000, relance: 4000 },
@@ -1614,7 +1614,7 @@ export const MASCOTTE = {
     fete: ['Défi relevé !', 'Pin-pon, pin-pon ! Quelle équipe !'],
     inquiet: ['Aïe… On regarde pourquoi ?', 'Pas grave : un écart, ça s\'apprend.'],
     surprise: ['Oh ! Du nouveau aux urgences.', 'Tiens, ça bouge !'],
-    refus: ['Pas encore : lisez ce qui manque.', 'Une étape avant celle-là.'],
+    // MODIFIÉ le 04/12/2026 : plus de réplique « refus », Pinpon ne réagit plus aux boutons verrouillés (section 24.1)
     sommeil: ['Je recharge ma batterie en attendant.'],
   },
   /** Écran de fin, à côté du score. */
@@ -1648,7 +1648,7 @@ export const DEFIS_ECLAIR = {
     cycle1: 'Prédiction à 15 min près.',
     cycle2: 'Coaching sans faute : aucune faille manquée, aucune fausse alerte.',
     cycle3: 'Prédiction à 10 min près.',
-    cycle4: 'Le bon goulot et la bonne décision.',
+    cycle4: 'La bonne décision : garder, ajuster ou abandonner.', // MODIFIÉ le 04/12/2026 : plus de goulot (section 24.4)
     casReel: 'Au moins 3 bonnes réponses sur 4.',
   },
 };
