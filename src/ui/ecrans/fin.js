@@ -1,6 +1,6 @@
 /**
- * Fin de la partie (après l'acte 5) : score sur 3 axes, rang et défi collectif (quand l'animateur a lancé le
- * bilan), profil, badges, storyboard, durées de la partie.
+ * Fin de la partie (après l'acte 5) : score sur 3 axes, rang et défi collectif (avec un écran animateur, provisoires
+ * tant que d'autres binômes jouent), profil, badges, storyboard, durées de la partie.
  */
 
 import { BILAN, ACTES, VARIANTES_TEXTES, ACTE4, RATTRAPAGE, DEFIS_ECLAIR, MASCOTTE } from '../../donnees/contenu.js';
@@ -18,7 +18,10 @@ function defis(etat, reussis) {
   return `<section class="tableau defis-fin"><h2>${esc(D.bilan(reussis, defisEclair(etat).length))}</h2><ul>${items}</ul></section>`;
 }
 
-/** Le bilan de la salle, écrit par l'écran animateur quand il lance le bilan. */
+/**
+ * Le bilan de la salle, écrit par l'écran animateur. MODIFIÉ le 04/12/2026 (section 24.5) : il est écrit dès le
+ * lancement de la partie, et reste provisoire tant que d'autres binômes jouent.
+ */
 function bilanSalle(etat, salle) {
   if (!salle) return `<p class="note">${esc(BILAN.sansSalle)}</p>`;
   if (!etat.code) return `<p class="note">${esc(BILAN.partieInvisible)}</p>`;
@@ -26,9 +29,11 @@ function bilanSalle(etat, salle) {
   const b = BILAN.collectif;
   const { classement, collectif } = salle.bilan;
   const rang = classement.findIndex((x) => x.code === etat.code) + 1;
+  const provisoire = classement.some((x) => !x.fini && x.code !== etat.code);
   const defi = (collectif.reussi ? b.defiReussi : b.defiRate)(duree(collectif.gagne), duree(collectif.objectif));
   return `<section class="tableau bilan-salle" role="status"><h2>${esc(b.titre)}</h2>
     ${rang ? `<p class="rang-salle">${ico('medaille')}${esc(b.rang(rang, classement.length))}</p>` : ''}
+    ${provisoire ? `<p class="note">${esc(BILAN.provisoire)}</p>` : ''}
     <div class="message ${collectif.reussi ? 'message-ok' : 'message-info'}">${ico(collectif.reussi ? 'coche' : 'personnes')}<p>${esc(defi)}</p></div>
   </section>`;
 }

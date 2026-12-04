@@ -13,6 +13,7 @@ import { placeDeLAppareil, binomeComplet, autreRole, analyserCible, equipe, nett
 import { esc, riche, ico, replique, etiquetteRole, bouton, blason, insecable } from '../composants.js';
 import { mascotteEnScene, astuce } from '../mascotte.js';
 import { NOM_RESEAU } from '../../reseau/reseau.js';
+import { partieLancee } from '../../etat/salle.js';
 
 const D = DEUX_APPAREILS;
 const PLACES = ['apprenant', 'coach'];
@@ -215,7 +216,11 @@ export const tutoriel = {
   },
 };
 
-/** Binôme arrivé en retard à cet acte : ce que le jeu a terminé pour lui (et la cible retenue, le cas échéant). */
+/**
+ * Binôme arrivé en retard à cet acte : ce que le jeu a terminé pour lui (et la cible retenue, le cas échéant).
+ * Depuis le 04/12/2026 (section 24.5), le jeu ne termine plus d'acte à la place d'un binôme : cette note ne sert
+ * plus qu'aux parties commencées avant.
+ */
 function noteRattrapage(etat) {
   const actes = (etat.rattrapages ?? []).filter((r) => r.vers === etat.rideau).map((r) => r.acte);
   if (!actes.length) return '';
@@ -231,14 +236,20 @@ function defiDuRideau(etat) {
   if (!d) return '';
   return `<p class="defi-rideau">${ico('eclair')}<span><strong>${esc(DEFIS_ECLAIR.titre)}</strong> ${esc(insecable(DEFIS_ECLAIR.liste[d.id]))} <em>${esc(DEFIS_ECLAIR.points(BAREME.defiEclair))}</em></span></p>`;
 }
+/**
+ * Avec un écran animateur, tous les binômes commencent l'acte 1 ensemble, quand l'animateur lance la partie. Ensuite,
+ * chacun enchaîne les actes à son rythme. MODIFIÉ le 04/12/2026 (section 24.5) : avant, chaque acte attendait
+ * l'animateur.
+ */
+const attendLaPartie = (etat, salle) => Boolean(salle) && etat.rideau === 1 && !partieLancee(salle);
+
 export const rideau = {
   plein: true,
-  /** Le rideau change d'écran quand l'animateur lance l'acte (le focus passe alors au bouton). */
-  cle: (etat, ui, { salle = null } = {}) => `rideau|${etat.rideau}|${salle && salle.acte < etat.rideau ? 'attente' : 'pret'}`,
+  /** Le rideau de l'acte 1 change d'écran quand l'animateur lance la partie (le focus passe alors au bouton). */
+  cle: (etat, ui, { salle = null } = {}) => `rideau|${etat.rideau}|${attendLaPartie(etat, salle) ? 'attente' : 'pret'}`,
   vue: (etat, ui, { salle = null } = {}) => {
     const acte = ACTES[etat.rideau];
-    // Avec un écran animateur, chaque acte démarre quand l'animateur le lance pour toute la salle
-    const enAttente = Boolean(salle) && salle.acte < etat.rideau;
+    const enAttente = attendLaPartie(etat, salle);
     // En attendant l'animateur, Pinpon fait la sieste et glisse une astuce (section 23.9)
     const pied = enAttente
       ? `<p class="attente-animateur" role="status">${ico('horloge')}<span><strong>${esc(SALLE_JOUEURS.attenteActe)}</strong>${esc(SALLE_JOUEURS.attenteActeNote)}</span></p>
