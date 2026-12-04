@@ -107,23 +107,23 @@ export const DEUX_APPAREILS = {
   },
 };
 
-/** La salle, vue des appareils des joueurs : l'animateur lance chaque acte (cahier des charges, section 4). AJOUT */
+/**
+ * La salle, vue des appareils des joueurs (cahier des charges, section 4). AJOUT. MODIFIÉ le 04/12/2026
+ * (section 24.5) : l'animateur ne lance plus que la partie, chaque binôme enchaîne ensuite les actes à son rythme.
+ */
 export const SALLE_JOUEURS = {
-  attenteActe: "L'animateur lance l'acte dans un instant.",
-  attenteActeNote: 'Tous les binômes démarrent ensemble.',
+  attenteActe: "L'animateur lance la partie dans un instant.",
+  attenteActeNote: 'Tous les binômes démarrent ensemble, puis chacun avance à son rythme.',
 };
 
 const listeActes = (actes) => (actes.length > 1 ? `${actes.slice(0, -1).join(', ')} et ${actes[actes.length - 1]}` : `${actes[0]}`);
 
 /**
- * Binôme en retard sur la salle (cahier des charges, section 7) : quand l'animateur lance un acte plus loin, le binôme
- * a quelques secondes pour finir son geste, puis le jeu termine l'acte pour lui avec des choix par défaut. AJOUT
+ * Binôme en retard sur la salle (cahier des charges, section 21). AJOUT. SUPPRIMÉ le 04/12/2026 (section 24.5) :
+ * l'animateur ne lance plus chaque acte et le jeu ne termine plus d'acte à la place d'un binôme. Les textes restants
+ * ne s'affichent plus que pour une partie commencée avant (rideau, écran de fin).
  */
 export const RATTRAPAGE = {
-  lance: (n, titre) => (n === 6 ? "L'animateur a lancé le bilan." : `L'animateur a lancé l'acte ${n} : ${titre.toLowerCase()}.`),
-  finissez: 'Finissez votre geste : dans',
-  ensuite: (actes) => `, le jeu termine ${actes.length > 1 ? `les actes ${listeActes(actes)}` : `l'acte ${actes[0]}`} pour vous.`,
-  passer: 'Passer à la suite',
   termine: (actes) => (actes.length > 1
     ? `Les actes ${listeActes(actes)} ont été terminés par le jeu pour rejoindre la salle.`
     : `L'acte ${actes[0]} a été terminé par le jeu pour rejoindre la salle.`),
@@ -152,6 +152,7 @@ export const ANIMATEUR = {
     'Projetez cet écran au mur.',
     'Ouvrez la session : les binômes créés ensuite apparaissent ici.',
     "Les joueurs ouvrent l'adresse ci-dessous et créent leur binôme.",
+    'Lancez la partie quand tout le monde est prêt : chaque binôme avance ensuite seul, et le podium s\'affiche quand tous ont fini.', // AJOUT du 04/12/2026 (section 24.5)
   ],
   adresse: 'Adresse du jeu',
   noteLocal: "Version de test : les joueurs sont des onglets de ce navigateur. Le jeu en ligne viendra avec Firebase.",
@@ -161,11 +162,17 @@ export const ANIMATEUR = {
     libelle: 'QR code vers le jeu :',
     noteLocal: 'Version de test : ce code mène à cet ordinateur, pas encore joignable depuis un téléphone.',
   },
-  titreActe: (n, titre) => (n === 0 ? 'Connexion des binômes' : n === 6 ? 'Le bilan' : `Acte ${n} : ${titre}`),
+  // MODIFIÉ le 04/12/2026 (section 24.5) : l'animateur lance la partie une fois, au lieu de lancer chaque acte
+  titreActe: (n) => (n === 0 ? 'Connexion des binômes' : n === 6 ? 'Le bilan' : 'Partie en cours'),
   rail: ['Connexion', 'Défi', 'Terrain', 'Cible', 'Essais', 'Cas réel', 'Bilan'], // maquette
+  railAide: (n) => `${n} binôme${n > 1 ? 's' : ''} à cette étape`, // AJOUT du 04/12/2026
   tempsRestant: 'Temps restant', // maquette
-  lancer: (n, titre) => (n === 6 ? 'Lancer le bilan' : `Lancer l'acte ${n} : ${titre}`),
-  confirmerLancer: (n) => `Lancer ${n === 6 ? 'le bilan' : `l'acte ${n}`} pour toute la salle ?`,
+  lancer: 'Lancer la partie',
+  confirmerLancer: 'Lancer la partie pour toute la salle ? Ensuite, chaque binôme avance à son rythme.',
+  annonceLancement: 'La partie commence', // AJOUT du 04/12/2026
+  podium: 'Afficher le podium', // AJOUT du 04/12/2026
+  confirmerPodium: 'Afficher le podium maintenant ? Les binômes qui jouent encore continuent : leur score reste provisoire.', // AJOUT du 04/12/2026
+  podiumAuto: 'Le podium s\'affiche tout seul quand tous les binômes ont fini.', // AJOUT du 04/12/2026
   fermer: 'Fermer la session',
   confirmerFermer: 'Fermer la session ? Les binômes en cours ne seront plus affichés.',
   son: { actif: 'Son activé', coupe: 'Son coupé' },
@@ -207,11 +214,11 @@ export const ANIMATEUR = {
     fini: 'Terminé',
     evenement: 'Lit l\'événement',
     bloque: (min) => `Bloqué, ${min} min`, // maquette
-    retard: 'En retard : suite auto.',
   },
   evenements: {
     titre: 'Événements surprise', // maquette
-    note: "Disponibles pendant l'acte 4. Chacun pèse sur la prochaine semaine simulée de chaque binôme.",
+    // MODIFIÉ le 04/12/2026 (section 24.5) : disponibles toute la partie
+    note: "Chacun touche les binômes à l'acte 4, dès qu'ils y arrivent : il pèse sur leur prochaine semaine simulée.",
     declenche: 'Déclenché',
     confirmer: (titre) => `Déclencher « ${titre} » pour toute la salle ?`,
     fermer: 'Fermer',
@@ -914,7 +921,8 @@ export const CARTES_TEXTES = {
     effets: [{ texte: 'Le scanner n\'était occupé que 41 % du temps. Moral −5 (« Encore un achat inutile… »).' }],
   },
   'salon-sortie': {
-    titre: 'Salon de sortie', detail: 'Installer les patients en attente de lit dans un espace dédié', // MODIFIÉ le 04/12/2026 : sans le « : » du début (section 24.2) charge: 'Un espace à aménager', poste: 'box',
+    // MODIFIÉ le 04/12/2026 : détail sans le « : » du début (section 24.2)
+    titre: 'Salon de sortie', detail: 'Installer les patients en attente de lit dans un espace dédié', charge: 'Un espace à aménager', poste: 'box',
     effets: [{ texte: 'Les box se libèrent, mais Mme Petit attend toujours son lit : le problème de fond reste entier.' }],
   },
   'liberer-lits': {
@@ -1487,7 +1495,9 @@ export const BILAN = {
   chapo: 'Votre score, avant le bilan collectif.', // AJOUT
   sansSalle: 'Sans écran animateur, pas de classement ni de défi collectif.', // AJOUT
   partieInvisible: "Cette partie sur un seul appareil n'apparaît pas sur l'écran animateur : pas de classement.", // AJOUT
-  attenteBilan: "Le classement et le défi collectif s'afficheront quand l'animateur lancera le bilan.", // AJOUT
+  // MODIFIÉ le 04/12/2026 (section 24.5) : le classement est écrit dès le lancement de la partie
+  attenteBilan: 'Le classement de la salle arrive dans un instant.', // AJOUT
+  provisoire: "Provisoire : d'autres binômes jouent encore.", // AJOUT du 04/12/2026
   collectif: {
     titre: 'Le bilan de la salle', // AJOUT
     rang: (rang, total) => `Votre rang : ${rang}${rang === 1 ? 'er' : 'e'} sur ${total}`, // AJOUT
