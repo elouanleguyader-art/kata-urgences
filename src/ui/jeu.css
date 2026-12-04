@@ -383,10 +383,16 @@ strong { font-weight: 700; }
 .conseil-coach { display: grid; gap: 6px; padding: 12px 14px; border-radius: 12px; background: var(--coach-pale); color: var(--coach-fonce); font-size: 15px; line-height: 1.4; }
 .conseil-coach strong { font: 700 15.5px/1.2 var(--f-signal); }
 .conseil-coach ul, .conseil-coach ol { display: grid; gap: 4px; padding-left: 22px; color: var(--encre); }
-.miroir { display: grid; gap: 8px; padding: 10px; border-radius: 16px; border: 2px dashed var(--role); background: var(--fond-ecran); }
+/* Le miroir garde la largeur de l'écran : sans minmax(0, 1fr) ni min-width: 0, le carrousel de cartes l'élargissait
+   et la courbe, le post-it et les cartes sortaient à droite (partie test du 04/12/2026, section 24.2). */
+.miroir { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 10px; border-radius: 16px; border: 2px dashed var(--role); background: var(--fond-ecran); }
 .miroir-titre { display: flex; align-items: center; gap: 6px; font: 700 14.5px/1.2 var(--f-signal); color: var(--role-fonce); }
-.miroir-corps { display: flex; flex-direction: column; gap: 12px; user-select: none; }
+.miroir-corps { display: flex; flex-direction: column; gap: 12px; min-width: 0; overflow-wrap: break-word; user-select: none; }
 .miroir-corps .pied { display: none; } /* les boutons de l'apprenant n'ont pas de sens chez le coach */
+/* Dans le miroir, les cartes d'expérience sont toujours sur 2 colonnes : rien à faire défiler de côté. */
+.miroir-corps .cartes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; padding: 4px 0 6px; overflow: visible; scroll-snap-type: none; }
+.miroir-corps .exp { flex: none; min-width: 0; }
+.miroir-corps .exp .exp-titre { font-size: 16px; }
 
 .rideau {
   position: relative; flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 14px;
@@ -704,31 +710,10 @@ button.reponse-coach:active { transform: scale(.985); }
 .choix-conclusion .ico { width: 20px; height: 20px; margin-top: 1px; }
 .choix-conclusion strong { display: block; font: 700 17px/1.2 var(--f-signal); }
 .choix-conclusion small { display: block; margin-top: 2px; font-size: 14px; color: var(--encre-2); }
-/* Conclusion tirée des données (section 23.7) : le goulot, puis garder, ajuster ou abandonner */
+/* Conclusion tirée des données (section 23.7) : garder, ajuster ou abandonner. Le tableau de la question du goulot
+   est retiré le 04/12/2026 (section 24.4). */
 .question-conclusion { display: grid; gap: 8px; }
 .question-conclusion > h2 { display: flex; align-items: center; gap: 8px; font-size: 19px; color: var(--encre); }
-.question-conclusion .rc-num { background: var(--role-pale); color: var(--role-fonce); }
-.question-conclusion + .question-conclusion { animation: monter 320ms ease-out both; }
-.tableau-goulot { display: grid; gap: 4px; }
-.tg-entete, .tg-ligne { display: grid; grid-template-columns: minmax(0, 1.35fr) 58px minmax(0, 1.25fr); gap: 8px; align-items: center; }
-.tg-entete { padding: 0 14px; font: 700 13px/1.2 var(--f-signal); color: var(--encre-2); }
-.tg-entete span:nth-child(n+2) { text-align: right; }
-.tg-ligne {
-  width: 100%; min-height: 48px; padding: 8px 12px; border-radius: 12px; border: 2px solid var(--trait); background: #fff;
-  text-align: left; font-size: 15px; line-height: 1.25; color: var(--encre); cursor: pointer;
-}
-.tg-ligne:not(:disabled):hover { border-color: var(--role); }
-.tg-ligne:disabled { cursor: default; color: var(--encre); }
-.tg-ligne.juste { border-color: var(--vert-fonce); background: var(--vert-pale); }
-.tg-ligne.fausse { border-color: var(--urgence); background: var(--urgence-pale); animation: trembler 420ms ease-in-out; }
-.tg-etape { display: flex; gap: 6px; align-items: center; }
-.tg-etape .ico { width: 18px; height: 18px; flex: none; }
-.tg-avant { text-align: right; color: var(--encre-2); font-variant-numeric: tabular-nums; }
-.tg-apres { display: flex; align-items: center; gap: 8px; }
-.tg-barre { flex: 1; min-width: 12px; height: 10px; border-radius: 5px; background: linear-gradient(to right, var(--encre) calc(var(--p) * 100%), var(--lino) 0); }
-.tg-apres strong { min-width: 50px; text-align: right; font: 700 16px/1 var(--f-signal); font-variant-numeric: tabular-nums; }
-.tg-apres.baisse strong { color: var(--vert-fonce); }
-.tg-apres.hausse strong { color: #8E2414; }
 textarea { width: 100%; min-height: 72px; padding: 10px 12px; border-radius: 12px; border: 2px solid var(--trait); background: #fff; font-size: 16px; resize: vertical; }
 textarea:focus-visible { outline-offset: 0; border-color: var(--role); }
 .champ { display: grid; gap: 6px; font-size: 14.5px; color: var(--encre-2); }
@@ -829,16 +814,14 @@ dialog.storyboard-dialogue.sans-modal[open] { display: block; position: fixed; t
 .sb-tete h2 { font: 700 24px/1 var(--f-signal); }
 .sb-corps { display: grid; gap: 12px; padding: 14px 16px 18px; }
 
-/* ---------- Coup de pouce de Nadia ---------- */
-.toast {
-  position: fixed; left: 12px; right: 12px; bottom: 14px; z-index: 20; max-width: 448px; margin: 0 auto;
+/* ---------- Coup de pouce de Nadia (section 24.1) : un encadré dans la page, au-dessus des boutons ---------- */
+.coup-de-pouce {
   display: grid; grid-template-columns: 40px 1fr 44px; gap: 10px; align-items: start;
-  padding: 12px 8px 12px 12px; border-radius: 16px; background: var(--mur); border: 2px solid var(--blouse);
-  box-shadow: 0 20px 40px -20px rgba(27, 35, 64, .7); animation: monter 300ms ease-out both;
+  padding: 10px 6px 10px 12px; border-radius: 14px; background: var(--mur); border: 2px solid var(--blouse);
 }
-.toast strong { display: block; font: 700 14px/1.2 var(--f-signal); color: var(--blouse-fonce); }
-.toast p { font-size: 15.5px; line-height: 1.35; }
-.toast .fermer { width: 44px; height: 44px; border: 0; border-radius: 10px; background: transparent; display: grid; place-items: center; }
+.coup-de-pouce strong { display: block; font: 700 14px/1.2 var(--f-signal); color: var(--blouse-fonce); }
+.coup-de-pouce p { font-size: 15.5px; line-height: 1.35; }
+.coup-de-pouce .fermer { width: 44px; height: 44px; margin: -6px 0; border: 0; border-radius: 10px; background: transparent; display: grid; place-items: center; }
 
 /* ---------- Jeu en ligne : connexion perdue (src/ui/connexion.js) ---------- */
 /* Toujours présent pour les lecteurs d'écran, vide et caché quand la connexion va bien */

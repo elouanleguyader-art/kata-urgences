@@ -130,6 +130,9 @@ const ui = {
   scoreCoach: null, // dernier score de coach affiché : son évolution s'envole au-dessus de la jauge (23.11)
   obstacles: null, // nombre d'obstacles déjà au storyboard : les nouveaux y filent en post-it (23.11)
   evenementVu: null, // numéro de l'événement surprise affiché : Pinpon sursaute quand un nouveau arrive (23.9)
+  poucesFermes: new Set(), // coups de pouce de Nadia fermés par ce joueur, par partie et par acte (section 24.1)
+  ecranDepuis: 0, // instant où l'écran affiché est apparu : les touches trop rapides sont ignorées (section 24.3)
+  etapeAffichee: null, // écran et bulle affichés, pour savoir quand repartir le gel des touches
 };
 const mouvementReduit = matchMedia('(prefers-reduced-motion: reduce)');
 const outils = {
@@ -141,7 +144,6 @@ const outils = {
 
 const racine = document.getElementById('app');
 const zoneAnnonce = document.getElementById('annonce');
-const zoneToast = document.getElementById('toast-zone');
 const fenetreStoryboard = document.getElementById('storyboard');
 
 // ---------------------------------------------------------------------------
@@ -307,12 +309,27 @@ function rendre() {
   const retard = mode === 'hors-binome' ? null : retardEnCours(etat);
   if (mode === 'hors-binome') ui.retard = null;
   racine.innerHTML = `${retard ? bandeauRetard(retard) : ''}${html}<p class="mention">${esc(mention)}</p>`;
+  // Coup de pouce de Nadia : dans l'écran du joueur qui a la main, juste avant ses boutons (section 24.1)
+  const pouce = mode === 'normal' && !ev && !ecran.plein ? coupDePouce(etat) : '';
+  if (pouce) {
+    const contenu = racine.querySelector('#contenu');
+    const pied = contenu?.querySelector(':scope > .pied');
+    if (pied) pied.insertAdjacentHTML('beforebegin', pouce);
+    else contenu?.insertAdjacentHTML('beforeend', pouce);
+  }
   if (retard && !ui.retard.annonce) {
     ui.retard.annonce = true;
     annoncer(`${RATTRAPAGE.lance(retard.vers, titreActeLance(retard.vers))} ${RATTRAPAGE.finissez} ${Math.ceil(retard.reste / 1000)} s${RATTRAPAGE.ensuite(retard.actes)}`);
   }
 
   ui.cleEcran = cle;
+  // Gel des touches (section 24.3) : à chaque nouvel écran, mais aussi à chaque nouvelle bulle du tutoriel ou du
+  // dialogue de l'acte 1, qui gardent le même écran
+  const etape = `${cle}|${etat.tutoriel ?? ''}|${etat.defi?.bulle ?? ''}`;
+  if (etape !== ui.etapeAffichee) {
+    ui.etapeAffichee = etape;
+    ui.ecranDepuis = performance.now();
+  }
   if (!nouvelEcran) {
     racine.querySelectorAll('[data-garder-defilement]').forEach((el) => {
       const valeur = defilements[el.dataset.garderDefilement];
@@ -351,39 +368,26 @@ function annoncer(texte) {
 }
 
 /**
- * Annonces pour les lecteurs d'écran, sur les retours importants. Pinpon réagit aux mêmes moments (section 23.9) :
- * sa bulle est décorative, l'information est toujours dans l'écran.
+ * Annonces pour les lecteurs d'écran, sur les retours importants. Pinpon ne réagit plus qu'aux grands moments
+ * (section 24.1) : la fin d'une semaine simulée ici, un défi éclair réussi et un événement surprise (suivreEffets).
+ * Avant le 04/12/2026, il réagissait aussi à chaque carte triée, chaque réponse et chaque bouton verrouillé.
  */
 function annoncerAction(etat, action) {
-  if (action.type === 'DEFI_PROPOSE') {
-    annoncer(etat.defi.reussi ? ACTE1.reussite : ACTE1.echec.texte);
-    reagir(etat.defi.reussi ? 'joie' : 'inquiet');
-  }
+  if (action.type === 'DEFI_PROPOSE') annoncer(etat.defi.reussi ? ACTE1.reussite : ACTE1.echec.texte);
   if (action.type === 'CARTE_TRIEE') {
     const t = etat.terrain.tris[etat.terrain.tris.length - 1];
     annoncer(t.juste ? ACTE2.bienVu : ACTE2.rate);
-    reagir(t.juste ? 'joie' : 'inquiet');
   }
   if (action.type === 'CIBLE_JUGEE' && action.decision !== 'valider' && etat.cible.renvoi) annoncer(`${ACTE4.renvoi} ${etat.cible.renvoi}`);
-  if (action.type === 'CIBLE_JUGEE' && etat.cible.validee) reagir('joie');
   // Fin de la semaine simulée : Pinpon se réjouit d'une attente raccourcie, s'inquiète sinon
   if (action.type === 'SIMULATION_VUE') {
     const c = cycleCourant(etat);
     if (c?.semaine) reagir(c.semaine.resultat.mediane < c.avant.mediane ? 'joie' : 'inquiet');
   }
-  // Coaching de l'acte 4 : la mascotte réagit au verdict, les relances sont annoncées quand l'apprenant reprend la main
-  if (action.type === 'COACH_DECIDE') {
-    const v = cycleCourant(etat)?.coach.verdict;
-    if (v) reagir(v.manquees.length || (!v.trouvees.length && v.fausses.length) ? 'inquiet' : 'joie');
-  }
+  // Coaching de l'acte 4 : les relances sont annoncées quand l'apprenant reprend la main
   if (action.type === 'COACH_VERDICT_VU') {
     const renvoi = cycleCourant(etat)?.coach.renvoi;
     if (renvoi?.length) annoncer(`${ACTE4.renvoi} ${renvoi.join(' ')}`);
-  }
-  if (action.type === 'GOULOT_CHOISI' || action.type === 'DECISION_CHOISIE') {
-    const c = cycleCourant(etat)?.conclusion;
-    const juste = action.type === 'GOULOT_CHOISI' ? c?.goulotJuste : c?.decisionJuste;
-    if (c) reagir(juste ? 'joie' : 'inquiet');
   }
   if (action.type === 'RATTRAPAGE') {
     const actes = (etat.rattrapages ?? []).filter((r) => r.vers === action.jusqua).map((r) => r.acte);
@@ -393,7 +397,6 @@ function annoncerAction(etat, action) {
     const question = questionCasReel(etat);
     const reponse = etat.casReel.reponses[etat.casReel.question];
     annoncer(`${question.revelation} ${acte5.verdictCasReel(question, reponse)}`);
-    reagir(reponse.juste ? 'joie' : 'inquiet');
   }
 }
 
@@ -401,24 +404,21 @@ function annoncerAction(etat, action) {
 // Coup de pouce de Nadia et chrono indicatif
 // ---------------------------------------------------------------------------
 
-function afficherCoupDePouce(texte, acte) {
-  zoneToast.innerHTML = `<div class="toast" role="status">${avatar('nadia')}<div><strong>${esc(INTERFACE.coupDePouce)}</strong><p>${esc(texte)}</p></div>
-    <button type="button" class="fermer" data-fermer-toast aria-label="${esc(INTERFACE.fermer)}">${ico('croix')}</button></div>`;
-  zoneToast.dataset.acte = String(acte);
-  clearTimeout(afficherCoupDePouce.minuterie);
-  afficherCoupDePouce.minuterie = setTimeout(fermerCoupDePouce, 25000);
+/**
+ * Coup de pouce de Nadia (cahier des charges, section 24.1). Il ne couvre plus l'écran : c'est un encadré dans la
+ * page, au-dessus des boutons, chez le joueur qui a la main. Une fois par acte, quand le chrono indicatif est écoulé,
+ * jusqu'à ce que le joueur le ferme ou que l'acte se termine.
+ */
+const clePouce = (etat, acte) => `${idPartie(etat)}|${acte}`;
+function coupDePouce(etat) {
+  const acte = etat.chrono.acte;
+  const texte = ACTES[acte]?.coupDePouce;
+  if (!texte || ['rideau', 'fin'].includes(etat.phase) || !etat.chrono.coupsDePouce.includes(acte)) return '';
+  if (ui.poucesFermes.has(clePouce(etat, acte))) return '';
+  return `<aside class="coup-de-pouce" aria-label="${esc(INTERFACE.coupDePouce)}">${avatar('nadia')}
+    <div><strong>${esc(INTERFACE.coupDePouce)}</strong><p>${esc(texte)}</p></div>
+    <button type="button" class="fermer" data-fermer-pouce="${acte}" aria-label="${esc(INTERFACE.fermer)}">${ico('croix')}</button></aside>`;
 }
-function fermerCoupDePouce() {
-  zoneToast.innerHTML = '';
-  delete zoneToast.dataset.acte;
-}
-/** Un coup de pouce ne survit pas à son acte : il disparaît dès le rideau de l'acte suivant. */
-function coupDePouceEchu(etat) {
-  if (zoneToast.dataset.acte && (Number(zoneToast.dataset.acte) !== etat.chrono.acte || etat.phase === 'rideau')) fermerCoupDePouce();
-}
-zoneToast.addEventListener('click', (ev) => {
-  if (ev.target.closest('[data-fermer-toast]')) fermerCoupDePouce();
-});
 
 setInterval(() => {
   const etat = magasin.lire();
@@ -437,8 +437,8 @@ setInterval(() => {
   }
   if (acte >= 1 && acte <= DERNIER_ACTE && etat.phase !== 'rideau' && !etat.chrono.coupsDePouce.includes(acte)) {
     const ecoule = Date.now() - debutActe(etat);
-    // Le toast s'affiche à la réception de l'action (surChangement) : à deux appareils, sur les deux à la fois
-    if (ecoule >= 0.8 * ACTES[acte].duree * 60000) executer(() => magasin.envoyer({ type: 'COUP_DE_POUCE', acte }));
+    // Seulement quand le chrono indicatif est écoulé (avant le 04/12/2026 : à 80 %, soit à chaque acte ou presque)
+    if (ecoule >= ACTES[acte].duree * 60000) executer(() => magasin.envoyer({ type: 'COUP_DE_POUCE', acte }));
   }
 }, 1000);
 
@@ -697,7 +697,8 @@ const COMMANDES = {
     rendre();
   },
   // Acte 1
-  dialogueSuivant: () => envoyer('DIALOGUE_SUIVANT'),
+  // La bulle affichée part avec l'action : deux appuis simultanés n'en sautent pas une (section 24.3)
+  dialogueSuivant: () => envoyer('DIALOGUE_SUIVANT', { depuis: magasin.lire().defi.bulle }),
   defiVersCoach: () => envoyer('DEFI_VERS_COACH'),
   defiReformule: () => commandes.horodater('DEFI_REFORMULE'),
   // Acte 2
@@ -749,8 +750,7 @@ const COMMANDES = {
   lancer: () => commandes.lancerSemaine(),
   resultatVu: () => envoyer('SIMULATION_VUE'),
   conclure: () => envoyer('RESULTAT_VU'),
-  // Conclusion tirée des données (section 23.7)
-  choisirGoulot: (d) => envoyer('GOULOT_CHOISI', { etape: d.etape }),
+  // Conclusion tirée des données (section 23.7 ; la question du goulot est retirée le 04/12/2026, section 24.4)
   choisirDecision: (d) => envoyer('DECISION_CHOISIE', { decision: d.decision }),
   revenir: () => envoyer('RETOUR_ARRIERE'),
   cycleSuivant: () => commandes.terminerCycle(),
@@ -902,7 +902,6 @@ function refuser(el) {
     ligne.classList.add('vive');
   }
   if (raison) annoncer(raison);
-  reagir('refus');
 }
 
 /**
@@ -930,7 +929,25 @@ function armerAttentes() {
   });
 }
 
+/**
+ * Touches trop rapides (section 24.3) : quand l'écran vient de changer, sous le doigt du joueur (geste de son
+ * partenaire au même moment, ou double appui), son appui ne doit pas actionner le bouton du nouvel écran, qu'il n'a
+ * pas encore vu. Les gestes reçus pendant ce court délai sont ignorés.
+ */
+const GEL_NOUVEL_ECRAN = 700;
+const ecranTropRecent = () => performance.now() - ui.ecranDepuis < GEL_NOUVEL_ECRAN;
+
 racine.addEventListener('click', (ev) => {
+  const fermerPouce = ev.target.closest('[data-fermer-pouce]');
+  if (fermerPouce) {
+    ui.poucesFermes.add(clePouce(magasin.lire(), Number(fermerPouce.dataset.fermerPouce)));
+    fermerPouce.closest('.coup-de-pouce')?.remove();
+    return;
+  }
+  if (ecranTropRecent() && ev.target.closest('[data-cmd], [aria-disabled="true"]')) {
+    ev.preventDefault();
+    return;
+  }
   const verrou = ev.target.closest('[aria-disabled="true"]');
   if (verrou && racine.contains(verrou)) {
     ev.preventDefault();
@@ -958,20 +975,19 @@ racine.addEventListener('keydown', (ev) => {
 racine.addEventListener('submit', (ev) => {
   const formulaire = ev.target;
   ev.preventDefault();
-  if (formulaire.closest('[inert]')) return;
+  if (formulaire.closest('[inert]') || ecranTropRecent()) return;
   const traiter = FORMULAIRES[formulaire.dataset.form];
   if (traiter) executer(() => traiter(Object.fromEntries(new FormData(formulaire)), formulaire));
 });
 
 /**
  * À chaque nouvel état (geste de ce joueur ou de son partenaire).
- * Le coup de pouce ne redessine pas : il s'affiche par-dessus l'écran, sans perdre ce qui est en cours de saisie.
+ * Le coup de pouce de Nadia redessine l'écran comme les autres actions : il y prend place au-dessus des boutons.
  */
 function surChangement(etat, action) {
-  if (action.type !== 'COUP_DE_POUCE') rendre();
-  coupDePouceEchu(etat);
-  if (action.type === 'COUP_DE_POUCE' && action.acte === etat.chrono.acte && etat.phase !== 'rideau' && ACTES[action.acte]?.coupDePouce) {
-    afficherCoupDePouce(ACTES[action.acte].coupDePouce, action.acte);
+  rendre();
+  if (action.type === 'COUP_DE_POUCE' && racine.querySelector('.coup-de-pouce')) {
+    annoncer(`${INTERFACE.coupDePouce} : ${ACTES[action.acte].coupDePouce}`);
   }
   annoncerAction(etat, action);
   suivreEffets(etat, action);
