@@ -28,10 +28,10 @@ import {
   roleDeLAppareil, placeDeLAppareil, roleDeLaPlace, evenementAffiche, equipe, nettoyerNom, defisEclair, defiEnCours,
 } from '../etat/selecteurs.js';
 import {
-  reduireSalle, etatInitialSalle, VERSION_SALLE, suitLaSalle, retardSurLaSalle, DELAI_RATTRAPAGE, evenementsAutoActifs,
+  reduireSalle, etatInitialSalle, VERSION_SALLE, suitLaSalle, evenementsAutoActifs, PARTIE_EN_COURS,
 } from '../etat/salle.js';
 import {
-  ACTES, ACTE1, ACTE2, ACTE3, ACTE4, ACTE5, INTERFACE, MENTION_FICTIVE, PERSONNAGES, DEUX_APPAREILS, RATTRAPAGE,
+  ACTES, ACTE1, ACTE2, ACTE3, ACTE4, ACTE5, INTERFACE, MENTION_FICTIVE, PERSONNAGES, DEUX_APPAREILS,
   CONNEXION, DEFIS_ECLAIR, BAREME,
 } from '../donnees/contenu.js';
 import { ouvrirCanal, ouvrirCanalSalle, codeExiste, nouveauCode, NOM_RESEAU } from '../reseau/reseau.js';
@@ -66,7 +66,7 @@ if (parametres.has('nouvelle')) {
   history.replaceState(null, '', `${location.pathname}${reste ? `?${reste}` : ''}`);
 }
 /**
- * La salle pilotée par l'écran animateur (session, actes lancés, événements, bilan). Ce joueur la lit
+ * La salle pilotée par l'écran animateur (session, lancement de la partie, événements, bilan). Ce joueur la lit
  * seulement ; elle est ouverte au démarrage (demarrer).
  */
 let salle = null;
@@ -123,7 +123,6 @@ const ui = {
   cleEcran: null,
   accueil: null, // { ecran: 'rejoindre' | 'complet', code, erreur, roles, partage }
   occupe: false,
-  retard: null, // binôme en retard sur la salle : { vers, depuis, annonce, envoye }
   attentes: {}, // écrans à lire : instant où leur bouton s'active, par clé d'écran
   nomSaisi: null, // nom d'équipe en cours de frappe, pas encore envoyé (section 23.5)
   defis: new Map(), // dernier résultat vu de chaque défi éclair : un défi qui vient d'être réussi est fêté (23.10)
@@ -218,12 +217,13 @@ function puceDefi(d) {
 }
 
 /**
- * Début du chrono de l'acte en cours. Avec un écran animateur, l'acte ne commence vraiment qu'à son lancement :
- * l'attente devant le rideau ne doit pas manger le temps de l'acte.
+ * Début du chrono de l'acte en cours. Avec un écran animateur, l'acte 1 ne commence vraiment qu'au lancement de la
+ * partie : l'attente devant son rideau ne doit pas manger son temps. Les actes suivants s'enchaînent au rythme du
+ * binôme (section 24.5).
  */
 function debutActe(etat) {
   const s = etatSalle();
-  const lancement = suitLaSalle(s, etat) ? s.lancements[etat.chrono.acte] ?? null : null;
+  const lancement = suitLaSalle(s, etat) && etat.chrono.acte === PARTIE_EN_COURS ? s.lancements?.[PARTIE_EN_COURS] ?? null : null;
   return lancement ? Math.max(etat.chrono.debut, lancement) : etat.chrono.debut;
 }
 
@@ -234,37 +234,8 @@ function texteChrono(etat) {
   return reste >= 0 ? mmss(reste) : `+${mmss(-reste)}`;
 }
 
-/**
- * Binôme en retard sur la salle (cahier des charges, section 7) : l'acte lancé par l'animateur, les actes que le jeu
- * terminera et le temps qui reste pour finir son geste. Le délai part du moment où cet appareil voit le retard.
- */
-function retardEnCours(etat) {
-  const r = retardSurLaSalle(etatSalle(), etat);
-  if (!r) {
-    ui.retard = null;
-    return null;
-  }
-  if (ui.retard?.vers !== r.vers) ui.retard = { vers: r.vers, depuis: Date.now(), annonce: false, envoye: null };
-  return { ...r, reste: Math.max(0, DELAI_RATTRAPAGE - (Date.now() - ui.retard.depuis)) };
-}
-
-const titreActeLance = (vers) => (vers === 6 ? '' : ACTES[vers].titre);
-
-function bandeauRetard(r) {
-  return `<div class="retard">
-    <p><strong>${esc(RATTRAPAGE.lance(r.vers, titreActeLance(r.vers)))}</strong>
-      ${esc(RATTRAPAGE.finissez)} <span class="decompte" data-rattrapage>${mmss(r.reste)}</span>${esc(RATTRAPAGE.ensuite(r.actes))}</p>
-    <button type="button" class="btn" data-cmd="rattraper">${esc(RATTRAPAGE.passer)}${ico('fleche')}</button>
-  </div>`;
-}
-
-/** Fin du délai : le jeu termine les actes en retard. Renvoyé après 5 s si rien n'a bougé (réseau lent). */
-function rattraperSiEchu(etat) {
-  const r = retardEnCours(etat);
-  if (!r || r.reste > 0 || (ui.retard.envoye && Date.now() - ui.retard.envoye < 5000)) return;
-  ui.retard.envoye = Date.now();
-  executer(() => commandes.horodater('RATTRAPAGE', { jusqua: r.vers }));
-}
+// SUPPRIMÉ le 04/12/2026 (section 24.5) : bandeau « L'animateur a lancé l'acte n » et rattrapage automatique des
+// binômes en retard (section 21). L'animateur ne lance plus que la partie : chaque binôme finit chaque acte lui-même.
 
 let nettoyer = null;
 
@@ -305,10 +276,7 @@ function rendre() {
   else html = `${entete(etat, role)}<main class="contenu" id="contenu">${ecran.vue(etat, ui, contexte)}</main>`;
   racine.className = `app role-${theme}`;
   const mention = (!ev && mode === 'normal' && ecran.mention) || MENTION_FICTIVE;
-  // Binôme en retard sur la salle : un bandeau en haut de l'écran, sur les deux appareils
-  const retard = mode === 'hors-binome' ? null : retardEnCours(etat);
-  if (mode === 'hors-binome') ui.retard = null;
-  racine.innerHTML = `${retard ? bandeauRetard(retard) : ''}${html}<p class="mention">${esc(mention)}</p>`;
+  racine.innerHTML = `${html}<p class="mention">${esc(mention)}</p>`;
   // Coup de pouce de Nadia : dans l'écran du joueur qui a la main, juste avant ses boutons (section 24.1)
   const pouce = mode === 'normal' && !ev && !ecran.plein ? coupDePouce(etat) : '';
   if (pouce) {
@@ -316,10 +284,6 @@ function rendre() {
     const pied = contenu?.querySelector(':scope > .pied');
     if (pied) pied.insertAdjacentHTML('beforebegin', pouce);
     else contenu?.insertAdjacentHTML('beforeend', pouce);
-  }
-  if (retard && !ui.retard.annonce) {
-    ui.retard.annonce = true;
-    annoncer(`${RATTRAPAGE.lance(retard.vers, titreActeLance(retard.vers))} ${RATTRAPAGE.finissez} ${Math.ceil(retard.reste / 1000)} s${RATTRAPAGE.ensuite(retard.actes)}`);
   }
 
   ui.cleEcran = cle;
@@ -389,10 +353,6 @@ function annoncerAction(etat, action) {
     const renvoi = cycleCourant(etat)?.coach.renvoi;
     if (renvoi?.length) annoncer(`${ACTE4.renvoi} ${renvoi.join(' ')}`);
   }
-  if (action.type === 'RATTRAPAGE') {
-    const actes = (etat.rattrapages ?? []).filter((r) => r.vers === action.jusqua).map((r) => r.acte);
-    if (actes.length) annoncer(`${RATTRAPAGE.termine(actes)} ${RATTRAPAGE.sansPoints}`);
-  }
   if (action.type === 'CAS_REPONDU') {
     const question = questionCasReel(etat);
     const reponse = etat.casReel.reponses[etat.casReel.question];
@@ -427,13 +387,6 @@ setInterval(() => {
   if (boite) {
     boite.textContent = texteChrono(etat);
     boite.closest('.chrono')?.classList.toggle('depasse', boite.textContent.startsWith('+'));
-  }
-  // Binôme en retard : décompte du bandeau, puis le jeu termine l'acte à sa place
-  if (ui.retard) {
-    const r = retardEnCours(etat);
-    const decompte = racine.querySelector('[data-rattrapage]');
-    if (r && decompte) decompte.textContent = mmss(r.reste);
-    rattraperSiEchu(etat);
   }
   if (acte >= 1 && acte <= DERNIER_ACTE && etat.phase !== 'rideau' && !etat.chrono.coupsDePouce.includes(acte)) {
     const ecoule = Date.now() - debutActe(etat);
@@ -581,7 +534,7 @@ function quitterBinome() {
 }
 
 // ---------------------------------------------------------------------------
-// La salle de l'écran animateur : actes lancés et événements surprise
+// La salle de l'écran animateur : lancement de la partie et événements surprise
 // ---------------------------------------------------------------------------
 
 /** Les événements déjà transmis à la partie par cet appareil (évite de renvoyer l'action à chaque geste). */
@@ -764,11 +717,6 @@ const COMMANDES = {
   // Événements surprise
   deciderEvenement: (d) => envoyer('EVENEMENT_DECIDE', { numero: Number(d.numero), decision: d.decision }),
   evenementVu: (d) => envoyer('EVENEMENT_VU', { numero: Number(d.numero) }),
-  // Binôme en retard sur la salle : passer tout de suite à l'acte lancé par l'animateur
-  rattraper: () => {
-    const r = retardSurLaSalle(etatSalle(), magasin.lire());
-    if (r) commandes.horodater('RATTRAPAGE', { jusqua: r.vers });
-  },
   // Partout
   ouvrirStoryboard: () => ouvrirStoryboard(),
   recommencer: () => {
