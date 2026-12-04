@@ -3,21 +3,30 @@
  *
  * Un document partagé de plus, à côté de ceux des binômes, avec son propre réducteur :
  * - la session ouverte : les binômes créés pendant cette session lui sont rattachés ;
- * - le dernier acte lancé : un binôme ne commence un acte que lorsque l'animateur l'a lancé ;
- * - les événements surprise déclenchés (un seul de chaque, pendant l'acte 4) ;
- * - le bilan (classement et défi collectif), écrit par l'écran animateur une fois le bilan lancé.
+ * - l'étape de la salle (acte) : 0 pendant la connexion, 1 une fois la partie lancée, 6 (ACTE_BILAN) quand le podium
+ *   est affiché. MODIFIÉ le 04/12/2026 (cahier des charges, section 24.5) : l'animateur ne lance plus chaque acte.
+ *   Il lance la partie une fois, puis chaque binôme avance à son rythme et finit chaque acte ;
+ * - les événements surprise déclenchés (un seul de chaque) : ils touchent chaque binôme à son acte 4 ;
+ * - le bilan (classement et défi collectif), écrit par l'écran animateur dès que la partie est lancée.
  *
  * Ce fichier contient aussi les calculs sur l'ensemble des binômes : classement, défi collectif, chiffres de la salle.
  */
 
 import { EVENEMENTS_TEXTES, BAREME, EQUIPE } from '../donnees/contenu.js';
-import { calculerScore, analyserCible, estPiege, equipe } from './selecteurs.js';
+import { calculerScore, analyserCible, estPiege, equipe, binomeComplet } from './selecteurs.js';
 
 export const VERSION_SALLE = 1;
-/** Acte 6 : le bilan collectif, après le cas réel. */
+/** Étape 1 de la salle : la partie est lancée, les binômes jouent les actes 1 à 5 à leur rythme. */
+export const PARTIE_EN_COURS = 1;
+/** Étape 6 de la salle : le podium et le bilan collectif, après le cas réel. */
 export const ACTE_BILAN = 6;
-/** Les événements surprise ne se déclenchent que pendant l'acte 4. */
+/** Les événements surprise ne touchent un binôme que pendant son acte 4. */
 export const ACTE_EVENEMENTS = 4;
+
+/** La partie a-t-elle été lancée par l'animateur ? (Une salle enregistrée avant le 04/12/2026 peut valoir 2 à 5.) */
+export const partieLancee = (salle) => Number.isInteger(salle?.acte) && salle.acte >= PARTIE_EN_COURS;
+/** Partie lancée, podium pas encore affiché. */
+export const partieEnCours = (salle) => partieLancee(salle) && salle.acte < ACTE_BILAN;
 
 /**
  * evenementsAuto : chaque binôme tire lui-même un événement au début des cycles 2 et 3 (section 23.4). L'animateur
@@ -44,12 +53,17 @@ export function reduireSalle(etat, action) {
     case 'SESSION_OUVERTE':
       if (!action.session) return etat;
       return { ...etatInitialSalle(), session: action.session, ouverte: action.instant, acte: 0, lancements: { 0: action.instant } };
-    case 'ACTE_LANCE':
-      // Un acte après l'autre : deux clics rapides de l'animateur ne sautent pas un acte
-      if (!etat.session || action.acte !== etat.acte + 1 || action.acte > ACTE_BILAN) return etat;
-      return { ...etat, acte: action.acte, lancements: { ...etat.lancements, [action.acte]: action.instant } };
+    // MODIFIÉ le 04/12/2026 (section 24.5) : avant, ACTE_LANCE lançait chaque acte pour toute la salle
+    case 'PARTIE_LANCEE':
+      // Une seule fois : un second clic (ou un second écran animateur) ne change rien
+      if (!etat.session || etat.acte !== 0) return etat;
+      return { ...etat, acte: PARTIE_EN_COURS, lancements: { ...etat.lancements, [PARTIE_EN_COURS]: action.instant } };
+    case 'BILAN_AFFICHE':
+      // Le podium s'affiche sur l'écran projeté ; les binômes qui jouent encore continuent leur partie
+      if (!partieEnCours(etat)) return etat;
+      return { ...etat, acte: ACTE_BILAN, lancements: { ...etat.lancements, [ACTE_BILAN]: action.instant } };
     case 'EVENEMENT_DECLENCHE':
-      if (!etat.session || etat.acte !== ACTE_EVENEMENTS || !EVENEMENTS_TEXTES[action.evenement]) return etat;
+      if (!etat.session || !partieEnCours(etat) || !EVENEMENTS_TEXTES[action.evenement]) return etat;
       if (etat.evenements.some((ev) => ev.id === action.evenement)) return etat;
       return {
         ...etat,
@@ -67,7 +81,8 @@ export function reduireSalle(etat, action) {
       if (!etat.session || typeof action.actif !== 'boolean' || evenementsAutoActifs(etat) === action.actif) return etat;
       return { ...etat, evenementsAuto: action.actif };
     case 'BILAN_MIS_A_JOUR':
-      if (etat.acte !== ACTE_BILAN || JSON.stringify(action.bilan) === JSON.stringify(etat.bilan)) return etat;
+      // Écrit dès le lancement de la partie : un binôme qui finit avant les autres voit son rang provisoire
+      if (!partieLancee(etat) || JSON.stringify(action.bilan) === JSON.stringify(etat.bilan)) return etat;
       return { ...etat, bilan: action.bilan };
     case 'SESSION_FERMEE':
       return etat.session ? etatInitialSalle() : etat;
@@ -76,28 +91,26 @@ export function reduireSalle(etat, action) {
   }
 }
 
-/** Le binôme suit-il la session ouverte (actes lancés par l'animateur, événements) ? */
+/** Le binôme suit-il la session ouverte (lancement de la partie, événements, bilan) ? */
 export const suitLaSalle = (salle, etat) => Boolean(salle?.session) && etat?.session === salle.session;
 
-/**
- * Délai laissé à un binôme en retard pour finir son geste, une fois qu'il voit l'acte suivant lancé (section 7).
- * Compté par chaque appareil à partir du moment où il le voit : un téléphone à l'heure mal réglée n'est pas pénalisé.
- * À calibrer lors des tests.
- */
-export const DELAI_RATTRAPAGE = 30000;
+// SUPPRIMÉ le 04/12/2026 (section 24.5) : retardSurLaSalle et DELAI_RATTRAPAGE. Quand l'animateur lançait un acte
+// qu'un binôme n'avait pas atteint, le jeu terminait ses actes en retard avec des choix par défaut (section 21). Un
+// binôme finit désormais chaque acte lui-même.
+
+/** L'acte où en est un binôme : 0 avant de commencer, 1 à 5 pendant la partie, 6 une fois fini. */
+export function acteDuBinome(etat) {
+  if (etat.phase === 'fin') return ACTE_BILAN;
+  return etat.variante && Number.isInteger(etat.chrono?.acte) ? etat.chrono.acte : 0;
+}
 
 /**
- * Binôme en retard : l'animateur a lancé un acte (ou le bilan) que le binôme n'a pas encore atteint.
- * Renvoie l'acte visé et les actes que le jeu terminera pour lui, ou null. L'acte 0 (connexion, tutoriel) n'est
- * jamais terminé à la place du binôme : il faut un binôme au complet pour jouer.
+ * Tous les binômes ont-ils fini ? Au moins un binôme ; un binôme qui attend encore son partenaire ne compte pas. Un
+ * binôme complet qui choisit encore son nom, ou au tutoriel, compte (il n'a pas fini).
  */
-export function retardSurLaSalle(salle, etat) {
-  if (!suitLaSalle(salle, etat) || !etat.variante || etat.phase === 'fin') return null;
-  const acte = etat.chrono.acte;
-  if (acte === null || acte < 1 || !(salle.acte > acte)) return null;
-  const actes = [];
-  for (let a = acte; a < salle.acte; a++) actes.push(a);
-  return { vers: salle.acte, actes };
+export function tousFinis(etats) {
+  const partis = etats.filter((e) => e.variante || e.phase !== 'binome' || binomeComplet(e));
+  return partis.length > 0 && partis.every((e) => e.phase === 'fin');
 }
 
 // ---------------------------------------------------------------------------
