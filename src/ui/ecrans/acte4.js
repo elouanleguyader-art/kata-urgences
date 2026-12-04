@@ -11,7 +11,7 @@ import { EVENEMENTS_SIMULES } from '../../donnees/scenario.js';
 import {
   cycleCourant, parking, cartesPourObstacle, bornesPrediction, analyserCible, typeResultat, peutRevenir, effetsCaches,
   changementsMesures, reactionPatient, ecartPrediction, pointsPrediction, attentesPrincipales, ID_REORGANISER,
-  evenementsEnAttente, faillesDuCycle, goulots, etapesConclusion, relancesDuVerdict,
+  evenementsEnAttente, faillesDuCycle, goulots, relancesDuVerdict,
 } from '../../etat/selecteurs.js';
 import { journeeType } from '../../moteur/mesure.js';
 import {
@@ -417,51 +417,23 @@ export const resultat = {
 // Conclusion et retour en arrière
 // ---------------------------------------------------------------------------
 
-/** Question 1 : où est le goulot maintenant ? Un tableau avant / après, dont chaque ligne se touche. */
-function questionGoulot(cycle) {
+/**
+ * Le goulot après l'expérience. MODIFIÉ le 04/12/2026 (section 24.4) : ce n'est plus une question (la réponse était
+ * toujours la plus longue barre), seulement une information qui aide à décider.
+ */
+function infoGoulot(cycle) {
   const g = ACTE4.conclusion.goulot;
-  const choix = cycle.conclusion;
-  const lignes = etapesConclusion(cycle);
-  const justes = goulots(cycle.semaine.resultat);
-  const max = Math.max(...lignes.flatMap((l) => [l.avant, l.apres]), 1);
-  const rangees = lignes.map((l) => {
-    let classe = '';
-    if (choix && justes.includes(l.cle)) classe = 'juste';
-    else if (choix?.goulot === l.cle) classe = 'fausse';
-    const delta = l.apres - l.avant;
-    const sens = delta <= -3 ? 'baisse' : delta >= 3 ? 'hausse' : '';
-    return `<button type="button" class="tg-ligne ${classe}" data-cmd="choisirGoulot" data-etape="${l.cle}" data-focus="goulot-${l.cle}" aria-pressed="${choix?.goulot === l.cle}" ${choix ? 'disabled' : ''}>
-      <span class="tg-etape">${classe === 'juste' ? ico('coche') : classe === 'fausse' ? ico('croix') : ''}${esc(ETAPES[l.cle])}</span>
-      <span class="tg-avant">${duree(l.avant)}</span>
-      <span class="tg-apres ${sens}"><span class="tg-barre" style="--p: ${(l.apres / max).toFixed(3)}" aria-hidden="true"></span><strong>${duree(l.apres)}</strong></span>
-    </button>`;
-  }).join('');
-  let retour = '';
-  if (choix) {
-    const avant = goulots(cycle.avant)[0];
-    retour = choix.goulotJuste
-      ? `<div class="message message-ok" role="status">${ico('coche')}<p>${esc(justes.includes(avant) ? g.inchange(ETAPES[avant]) : g.deplace(ETAPES[avant], ETAPES[choix.goulot]))} <strong>${esc(g.points(BAREME.conclusion.goulot))}</strong></p></div>`
-      : `<div class="message message-erreur" role="status">${ico('croix')}<p>${esc(g.faux(ETAPES[justes[0]]))}</p></div>`;
-  }
-  const [cEtape, cAvant, cApres] = g.colonnes;
-  return `<section class="question-conclusion" aria-labelledby="q-goulot">
-    <h2 class="etiquette" id="q-goulot"><span class="rc-num" aria-hidden="true">1</span>${esc(g.question)}</h2>
-    ${choix ? '' : `<p class="consigne">${esc(g.consigne)}</p>`}
-    <div class="tableau-goulot" role="group" aria-labelledby="q-goulot">
-      <div class="tg-entete" aria-hidden="true"><span>${esc(cEtape)}</span><span>${esc(cAvant)}</span><span>${esc(cApres)}</span></div>
-      ${rangees}
-    </div>
-    ${choix ? '' : `<p class="note-verrou">${esc(g.horsLit)}</p>`}
-    ${retour}
-  </section>`;
+  const avant = goulots(cycle.avant)[0];
+  const apres = goulots(cycle.semaine.resultat);
+  const texte = apres.includes(avant) ? g.inchange(ETAPES[avant]) : g.deplace(ETAPES[avant], ETAPES[apres[0]]);
+  return `<div class="message message-info">${ico('info')}<p>${esc(texte)}</p></div>`;
 }
 
-/** Question 2 : garder, ajuster ou abandonner l'expérience ? (après le goulot) */
+/** La question de la conclusion : garder, ajuster ou abandonner l'expérience ? */
 function questionDecision(cycle) {
   const d = ACTE4.conclusion.decision;
   const choix = cycle.conclusion;
-  if (!choix) return '';
-  const decidee = choix.decision;
+  const decidee = choix?.decision ?? null;
   const options = ['garder', 'ajuster', 'abandonner'].map((id) => {
     let classe = '';
     let icone = 'fleche';
@@ -474,11 +446,11 @@ function questionDecision(cycle) {
   if (decidee) {
     const explication = ACTE4.conclusion.explications[typeResultat(cycle)];
     retour = choix.decisionJuste
-      ? `<div class="message message-ok" role="status">${ico('coche')}<p><strong>${esc(d.bien)}</strong> ${esc(explication)} <strong>${esc(ACTE4.conclusion.goulot.points(BAREME.conclusion.decision))}</strong></p></div>`
+      ? `<div class="message message-ok" role="status">${ico('coche')}<p><strong>${esc(d.bien)}</strong> ${esc(explication)} <strong>${esc(ACTE4.conclusion.points(BAREME.conclusion.decision))}</strong></p></div>`
       : `<div class="message message-erreur" role="status">${ico('croix')}<p><strong>${esc(d.pasCa)}</strong> ${esc(explication)}</p></div>`;
   }
   return `<section class="question-conclusion" aria-labelledby="q-decision">
-    <h2 class="etiquette" id="q-decision"><span class="rc-num" aria-hidden="true">2</span>${esc(d.question)}</h2>
+    <h2 class="etiquette" id="q-decision">${esc(d.question)}</h2>
     ${decidee ? '' : `<p class="consigne">${esc(d.consigne)}</p>`}
     <div class="choix-conclusions">${options}</div>
     ${retour}
@@ -503,7 +475,7 @@ export const conclusion = {
     });
     return `${teteCycle(etat, c.titre)}
       <p class="ecart">${esc(ACTE4.reponses.retour(hm(cycle.avant.mediane), hm(cycle.prediction), hm(cycle.semaine.resultat.mediane)))}</p>
-      ${questionGoulot(cycle)}
+      ${infoGoulot(cycle)}
       ${questionDecision(cycle)}
       ${arriere}
       <div class="pied">${suivant}</div>`;
