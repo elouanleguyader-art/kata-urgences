@@ -28,7 +28,7 @@ import {
   roleDeLAppareil, placeDeLAppareil, roleDeLaPlace, evenementAffiche, equipe, nettoyerNom, defisEclair, defiEnCours,
 } from '../etat/selecteurs.js';
 import {
-  reduireSalle, etatInitialSalle, VERSION_SALLE, suitLaSalle, evenementsAutoActifs, PARTIE_EN_COURS,
+  reduireSalle, etatInitialSalle, VERSION_SALLE, suitLaSalle, evenementsAutoActifs, PARTIE_EN_COURS, nomsPris,
 } from '../etat/salle.js';
 import {
   ACTES, ACTE1, ACTE2, ACTE3, ACTE4, ACTE5, INTERFACE, MENTION_FICTIVE, PERSONNAGES, DEUX_APPAREILS,
@@ -77,6 +77,9 @@ const optionsCommandes = {
   session: () => etatSalle().session,
   // L'animateur peut couper le tirage automatique des événements pour les binômes de sa session (section 23.4)
   evenementsAuto: () => !suitLaSalle(etatSalle(), magasin.lire()) || evenementsAutoActifs(etatSalle()),
+  // Noms des autres équipes de la session : un nouveau binôme en tire un libre (section 25.3). En créant un binôme,
+  // le magasin branché est encore celui de l'accueil, sans code : tous les noms de la session comptent
+  nomsPris: () => nomsPris(etatSalle(), magasin.lire().code ?? null),
 };
 
 /** Le magasin branché : magasinSolo, ou celui du binôme rejoint (partagé entre deux appareils). */
@@ -132,6 +135,7 @@ const ui = {
   poucesFermes: new Set(), // coups de pouce de Nadia fermés par ce joueur, par partie et par acte (section 24.1)
   ecranDepuis: 0, // instant où l'écran affiché est apparu : les touches trop rapides sont ignorées (section 24.3)
   etapeAffichee: null, // écran et bulle affichés, pour savoir quand repartir le gel des touches
+  signatureSalle: null, // ce que l'écran affiché montre de la salle : il n'est redessiné que si elle change (section 25.3)
 };
 const mouvementReduit = matchMedia('(prefers-reduced-motion: reduce)');
 const outils = {
@@ -239,6 +243,48 @@ function texteChrono(etat) {
 
 let nettoyer = null;
 
+/**
+ * Ce que l'écran affiché tire de la salle (AJOUT du 06/12/2026, section 25.3) : la session suivie, le lancement de la
+ * partie (rideau de l'acte 1, chrono), les noms des autres équipes pendant la formation du binôme, le bilan sur
+ * l'écran de fin. Le reste de la salle (classement provisoire pendant la partie) ne redessine pas l'écran.
+ */
+function signatureSalle() {
+  const s = etatSalle();
+  const etat = magasin.lire();
+  const suivie = suitLaSalle(s, etat);
+  return JSON.stringify([
+    suivie, s.session, s.acte, s.lancements,
+    suivie && etat.phase === 'binome' ? s.noms ?? null : null,
+    suivie && etat.phase === 'fin' ? s.bilan : null,
+  ]);
+}
+
+/**
+ * Choix pas encore envoyés d'un écran redessiné sans changer (geste du partenaire, coup de pouce de Nadia) : blocs
+ * cochés du défi ou de la condition cible, et encadrés dépliés. AJOUT du 06/12/2026 (section 25.3).
+ */
+function noterSaisie() {
+  const blocs = [...racine.querySelectorAll('#contenu form[data-form] input[type="radio"]:checked')]
+    .map((r) => [r.form.dataset.form, r.name, r.value]);
+  const deplies = [...racine.querySelectorAll('#contenu details')].map((d) => d.open);
+  return { blocs, deplies };
+}
+
+function restaurerSaisie({ blocs, deplies }) {
+  const remis = [];
+  for (const [form, nom, valeur] of blocs) {
+    const champ = racine.querySelector(`#contenu form[data-form="${CSS.escape(form)}"] input[type="radio"][name="${CSS.escape(nom)}"][value="${CSS.escape(valeur)}"]`);
+    if (!champ || champ.disabled || champ.checked) continue;
+    champ.checked = true;
+    remis.push(champ);
+  }
+  racine.querySelectorAll('#contenu details').forEach((d, i) => {
+    if (deplies[i]) d.open = true;
+  });
+  // Le bouton de validation, l'aperçu et les marques d'erreur se mettent à jour comme après un choix du joueur
+  remis.forEach((champ) => champ.dispatchEvent(new Event('change', { bubbles: true })));
+}
+
 function rendre() {
   const etat = magasin.lire();
   const { mode, role, monRole } = situationAppareil(etat);
@@ -258,6 +304,7 @@ function rendre() {
   const cleFocus = actif && racine.contains(actif) ? actif.dataset.focus || actif.id || null : null;
   const defilements = {};
   racine.querySelectorAll('[data-garder-defilement]').forEach((el) => { defilements[el.dataset.garderDefilement] = el.scrollLeft; });
+  const saisie = nouvelEcran ? null : noterSaisie();
 
   if (nettoyer) nettoyer();
   nettoyer = null;
@@ -307,6 +354,8 @@ function rendre() {
   // des actions depuis un écran que ce joueur ne pilote pas
   const lancerApres = !ev && (mode === 'normal' || (mode === 'spectateur' && ecran.animeEnSpectateur));
   if (lancerApres && ecran.apres) nettoyer = ecran.apres(racine, etat, outils) ?? null;
+  if (saisie) restaurerSaisie(saisie);
+  ui.signatureSalle = signatureSalle();
   armerAttentes();
   // Badge « Sang-froid » gagné pendant un événement surprise : confettis sur les deux appareils
   if (ev && evenement.gagneLeBadge(etat, ev)) celebrer(`${idPartie(etat)}|sang-froid`, { reduit: outils.reduit() });
@@ -566,7 +615,9 @@ async function ouvrirSalle() {
     });
     salle.abonner(() => {
       synchroniserEvenements();
-      rendre();
+      // MODIFIÉ le 06/12/2026 (section 25.3) : la salle change à chaque geste d'un binôme (classement provisoire).
+      // Redessiner l'écran à chaque fois effaçait les choix pas encore envoyés : seulement si ce qu'il en montre change
+      if (signatureSalle() !== ui.signatureSalle) rendre();
     });
   } catch (erreur) {
     console.error(erreur); // sans salle, le binôme avance seul, comme avant l'écran animateur
