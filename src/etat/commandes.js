@@ -10,17 +10,29 @@ import { NOMS_BINOMES, EQUIPE } from '../donnees/contenu.js';
 import { VARIANTES, DEPART, EVENEMENTS_AUTO } from '../donnees/scenario.js';
 import { mesurerSemaine, meilleureCarte } from '../moteur/mesure.js';
 import { cycleCourant, preparerSemaine, cartesPourObstacle } from './selecteurs.js';
+import { cleNom } from './salle.js';
 
 export function creerCommandes(magasin, {
   hasard = Math.random, maintenant = Date.now, varianteForcee = null, session = () => null, evenementsAuto = () => true,
+  nomsPris = () => [],
 } = {}) {
   const envoyer = (action) => magasin.envoyer(action);
   const lire = () => magasin.lire();
   const tirer = (liste) => liste[Math.floor(hasard() * liste.length)];
 
+  /**
+   * Un nom de la liste que ne porte aucun autre binôme de la session (AJOUT du 06/12/2026, section 25.3), ni le nom
+   * actuel. Si tous sont pris, n'importe quel autre nom que l'actuel.
+   */
+  const nomLibre = (actuel = null) => {
+    const exclus = new Set([...nomsPris(), actuel].filter(Boolean).map(cleNom));
+    const libres = NOMS_BINOMES.filter((n) => !exclus.has(cleNom(n)));
+    return tirer(libres.length ? libres : NOMS_BINOMES.filter((n) => cleNom(n) !== cleNom(actuel)));
+  };
+
   /** Une équipe toute prête (section 23.5) : l'équipe la garde ou la change sur l'écran du binôme. */
   const equipeAuHasard = () => ({
-    nom: tirer(NOMS_BINOMES),
+    nom: nomLibre(),
     embleme: tirer(EQUIPE.listeEmblemes).id,
     couleur: tirer(EQUIPE.listeCouleurs).id,
   });
@@ -52,8 +64,7 @@ export function creerCommandes(magasin, {
     },
 
     autreNom() {
-      const actuel = lire().nom;
-      return envoyer({ type: 'NOM_CHANGE', nom: tirer(NOMS_BINOMES.filter((n) => n !== actuel)) });
+      return envoyer({ type: 'NOM_CHANGE', nom: nomLibre(lire().nom) });
     },
 
     /** La bulle affichée part avec l'action : deux appuis simultanés (deux appareils) n'en sautent pas une. */

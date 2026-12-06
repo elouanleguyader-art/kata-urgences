@@ -7,7 +7,8 @@
  *   est affiché. MODIFIÉ le 04/12/2026 (cahier des charges, section 24.5) : l'animateur ne lance plus chaque acte.
  *   Il lance la partie une fois, puis chaque binôme avance à son rythme et finit chaque acte ;
  * - les événements surprise déclenchés (un seul de chaque) : ils touchent chaque binôme à son acte 4 ;
- * - le bilan (classement et défi collectif), écrit par l'écran animateur dès que la partie est lancée.
+ * - le bilan (classement et défi collectif), écrit par l'écran animateur dès que la partie est lancée ;
+ * - les noms d'équipe de la session, écrits par l'écran animateur dès la connexion (AJOUT du 06/12/2026).
  *
  * Ce fichier contient aussi les calculs sur l'ensemble des binômes : classement, défi collectif, chiffres de la salle.
  */
@@ -35,9 +36,17 @@ export const partieEnCours = (salle) => partieLancee(salle) && salle.acte < ACTE
 export function etatInitialSalle() {
   return {
     version: VERSION_SALLE, session: null, ouverte: null, acte: null, lancements: {}, evenements: [], evenementsAuto: true,
-    masques: {}, bilan: null,
+    masques: {}, bilan: null, noms: {},
   };
 }
+
+/**
+ * Noms d'équipe de la session, par code (AJOUT du 06/12/2026, section 25.3). L'écran animateur les écrit dès la
+ * connexion : un nouveau binôme tire un nom libre, et un nom déjà pris est signalé sur l'écran du binôme.
+ * cleNom compare deux noms sans tenir compte des majuscules, des accents ni des espaces.
+ */
+export const cleNom = (nom) => String(nom ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim();
+export const nomsPris = (salle, code = null) => Object.entries(salle?.noms ?? {}).filter(([c]) => c !== code).map(([, nom]) => nom);
 
 /**
  * Nom d'équipe tel que la salle le voit (section 23.5) : l'animateur peut masquer un nom déplacé, l'équipe est
@@ -84,6 +93,14 @@ export function reduireSalle(etat, action) {
       // Écrit dès le lancement de la partie : un binôme qui finit avant les autres voit son rang provisoire
       if (!partieLancee(etat) || JSON.stringify(action.bilan) === JSON.stringify(etat.bilan)) return etat;
       return { ...etat, bilan: action.bilan };
+    // AJOUT du 06/12/2026 (section 25.3) : noms d'équipe de la session, écrits par l'écran animateur dès la connexion
+    case 'NOMS_MIS_A_JOUR': {
+      const { noms } = action;
+      if (!etat.session || !noms || typeof noms !== 'object' || Array.isArray(noms)) return etat;
+      if (!Object.entries(noms).every(([code, nom]) => /^\d{4}$/.test(code) && typeof nom === 'string' && nom.length <= 40)) return etat;
+      if (JSON.stringify(noms) === JSON.stringify(etat.noms ?? {})) return etat;
+      return { ...etat, noms };
+    }
     case 'SESSION_FERMEE':
       return etat.session ? etatInitialSalle() : etat;
     default:
