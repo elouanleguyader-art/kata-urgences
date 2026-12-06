@@ -174,7 +174,7 @@ function carteBinome(b, salle, maintenant) {
     data-focus="masquer-${esc(b.code)}" aria-pressed="${masque}" title="${esc(masque ? A.masque.afficher : A.masque.masquer)}"
     aria-label="${esc(`${masque ? A.masque.afficher : A.masque.masquer} : ${masque ? A.masque.equipe(b.code) : etat.nom}`)}">${ico(masque ? 'oeil-barre' : 'oeil')}</button>`;
   return `<article class="b ${s.alerte ? 'alerte' : ''}" data-statut="${s.type}" data-binome="${esc(b.code)}" style="--equipe: ${eq.couleur.valeur}">
-    <h2>${blason(eq)}<span class="nom-equipe">${esc(nomPourLaSalle(salle, b.code, etat))}</span>${basculer}</h2>
+    <h2>${basculer}${blason(eq)}<span class="nom-equipe">${esc(nomPourLaSalle(salle, b.code, etat))}</span></h2>
     <span class="etat etat-${s.type}">${ico(s.icone)}${esc(s.texte)}</span>
     ${indicateur}
     ${pied}
@@ -184,7 +184,7 @@ function carteBinome(b, salle, maintenant) {
 function grilleBinomes(binomes, salle, maintenant) {
   if (!binomes.length) return `<section class="binomes vide"><p>${esc(A.aucunBinome)}</p></section>`;
   const colonnes = binomes.length > 8 ? 5 : 4;
-  return `<section class="binomes" style="--colonnes: ${colonnes}" aria-label="Avancement des binômes">
+  return `<section class="binomes ${colonnes === 5 ? 'serre' : ''}" style="--colonnes: ${colonnes}" aria-label="Avancement des binômes">
     ${binomes.map((b) => carteBinome(b, salle, maintenant)).join('')}
   </section>`;
 }
@@ -320,7 +320,7 @@ export function bilan(salle, binomes, { maintenant, son, depuis = maintenant }) 
       ${collectif(binomes.map((b) => b.etat))}
     </div>
     <aside class="cote">${pilotage(salle, binomes.length, { son })}
-      <section class="panneau classement-complet"><h2>${esc(A.classement.final)}</h2><ol class="podium">${tous}</ol></section>
+      <section class="panneau classement-complet"><h2>${esc(A.classement.final)}</h2><ol class="podium ${liste.length > 7 ? 'serre' : ''}">${tous}</ol></section>
     </aside>
   </div>`;
 }

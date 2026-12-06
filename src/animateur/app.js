@@ -141,6 +141,7 @@ function planifierRendu() {
   setTimeout(() => {
     rendrePrevu = false;
     rendre();
+    ecrireNoms();
     ecrireBilan();
     podiumSiTousFinis();
   }, 30);
@@ -187,6 +188,18 @@ function ecrireBilan() {
   const bilan = calculerBilan(binomesDeLaSession(), s);
   if (JSON.stringify(bilan) === JSON.stringify(s.bilan)) return;
   salle.envoyer({ type: 'BILAN_MIS_A_JOUR', bilan }).catch((erreur) => console.error(erreur));
+}
+
+/**
+ * Noms d'équipe de la session, dès la connexion (AJOUT du 06/12/2026, section 25.3). Avec 16 noms tirés au hasard,
+ * deux binômes sur dix avaient souvent le même nom : un nouveau binôme tire désormais un nom libre.
+ */
+function ecrireNoms() {
+  const s = salle.lire();
+  if (!s.session) return;
+  const noms = Object.fromEntries(binomesDeLaSession().map((b) => [b.code, b.etat.nom]));
+  if (JSON.stringify(noms) === JSON.stringify(s.noms ?? {})) return;
+  salle.envoyer({ type: 'NOMS_MIS_A_JOUR', noms }).catch((erreur) => console.error(erreur));
 }
 
 /** Affiche le podium sur l'écran projeté. Les binômes qui jouent encore continuent leur partie. */
