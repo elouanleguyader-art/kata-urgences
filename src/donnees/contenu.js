@@ -291,6 +291,7 @@ export const EQUIPE = {
   champNom: "Nom d'équipe",
   aideNom: "24 caractères au plus. Il s'affiche sur l'écran de la salle.",
   autreNom: 'Un nom au hasard',
+  nomPris: 'Un autre binôme porte déjà ce nom. Changez-le pour ne pas vous confondre au classement.', // AJOUT du 06/12/2026
   emblemes: { titre: 'Emblème' },
   couleurs: { titre: 'Couleur' },
   /** Emblèmes : des émojis courants, lisibles sur téléphone comme au vidéoprojecteur. */
