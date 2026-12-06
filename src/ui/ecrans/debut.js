@@ -13,7 +13,7 @@ import { placeDeLAppareil, binomeComplet, autreRole, analyserCible, equipe, nett
 import { esc, riche, ico, replique, etiquetteRole, bouton, blason, insecable } from '../composants.js';
 import { mascotteEnScene, astuce } from '../mascotte.js';
 import { NOM_RESEAU } from '../../reseau/reseau.js';
-import { partieLancee } from '../../etat/salle.js';
+import { partieLancee, nomsPris, cleNom } from '../../etat/salle.js';
 
 const D = DEUX_APPAREILS;
 const PLACES = ['apprenant', 'coach'];
@@ -108,9 +108,11 @@ export const accueil = {
  * L'équipe se présente (section 23.5) : nom libre ou tiré au sort, emblème et couleur. Le nom part quand le champ
  * est quitté (ou avec Entrée) ; pendant la frappe, il ne s'affiche que sur cet appareil.
  */
-function personnalisation(etat, ui) {
+function personnalisation(etat, ui, salle = null) {
   const E = EQUIPE;
   const eq = equipe(etat);
+  // Un autre binôme de la session porte déjà ce nom (AJOUT du 06/12/2026, section 25.3)
+  const pris = Boolean(salle) && nomsPris(salle, etat.code ?? null).some((n) => cleNom(n) === cleNom(eq.nom));
   const emblemes = E.listeEmblemes.map((x) => `<button type="button" class="tuile-embleme" data-cmd="choisirEmbleme" data-embleme="${x.id}"
     data-focus="embleme-${x.id}" aria-pressed="${x.id === eq.embleme.id}" aria-label="${esc(x.nom)}" title="${esc(x.nom)}">${esc(x.signe)}</button>`).join('');
   const couleurs = E.listeCouleurs.map((x) => `<button type="button" class="pastille-couleur" style="--equipe: ${x.valeur}" data-cmd="choisirCouleur"
@@ -127,6 +129,7 @@ function personnalisation(etat, ui) {
         <button type="button" class="btn btn-contour btn-carre" data-cmd="autreNom" data-focus="autre-nom" aria-label="${esc(E.autreNom)}" title="${esc(E.autreNom)}">${ico('de')}</button>
       </div>
       <p class="note" id="aide-nom">${esc(E.aideNom)}</p>
+      ${pris ? `<p class="message message-erreur" role="status" data-nom-pris>${ico('alerte')}<span>${esc(E.nomPris)}</span></p>` : ''}
     </form>
     <fieldset class="choix-equipe"><legend>${esc(E.emblemes.titre)}</legend><div class="emblemes">${emblemes}</div></fieldset>
     <fieldset class="choix-equipe"><legend>${esc(E.couleurs.titre)}</legend><div class="couleurs">${couleurs}</div></fieldset></div>`;
@@ -149,10 +152,10 @@ function brancherNom(racine, outils) {
   });
 }
 
-function binomeUnAppareil(etat, ui) {
+function binomeUnAppareil(etat, ui, { salle = null } = {}) {
   return `<div class="plein">
     <p class="etiquette">${esc(BINOME.titre)}</p>
-    ${personnalisation(etat, ui)}
+    ${personnalisation(etat, ui, salle)}
     <p class="accroche">${esc(BINOME.choixRoles)}</p>
     <div class="roles-duo">${etiquetteRole('apprenant')}${etiquetteRole('coach')}</div>
     <p class="note">${esc(BINOME.modeUnAppareil)}</p>
@@ -160,7 +163,7 @@ function binomeUnAppareil(etat, ui) {
   </div>`;
 }
 
-function binomeDeuxAppareils(etat, ui, { appareil }) {
+function binomeDeuxAppareils(etat, ui, { appareil, salle = null }) {
   const b = D.binome;
   const pret = binomeComplet(etat);
   const maPlace = placeDeLAppareil(etat, appareil);
@@ -172,7 +175,7 @@ function binomeDeuxAppareils(etat, ui, { appareil }) {
   const chiffres = etat.code.split('').join(' ');
   return `<div class="plein">
     <p class="etiquette">${esc(BINOME.titre)}</p>
-    ${personnalisation(etat, ui)}
+    ${personnalisation(etat, ui, salle)}
     <div class="code-binome">
       <small>${esc(b.code)}</small>
       <strong aria-label="${esc(chiffres)}">${esc(etat.code)}</strong>
@@ -188,7 +191,7 @@ function binomeDeuxAppareils(etat, ui, { appareil }) {
 
 export const binome = {
   plein: true,
-  vue: (etat, ui, contexte = {}) => (contexte.duo ? binomeDeuxAppareils(etat, ui, contexte) : binomeUnAppareil(etat, ui)),
+  vue: (etat, ui, contexte = {}) => (contexte.duo ? binomeDeuxAppareils(etat, ui, contexte) : binomeUnAppareil(etat, ui, contexte)),
   apres: (racine, etat, outils) => brancherNom(racine, outils),
 };
 
