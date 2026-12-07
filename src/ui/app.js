@@ -548,6 +548,13 @@ async function rejoindreBinome(saisie) {
     rendre();
     return;
   }
+  // Le code d'un binôme d'une autre session (code mal saisi, ou ancien binôme) : on n'y entre pas (section 26)
+  if (sessionPerimee(partage.lire())) {
+    partage.fermer();
+    ui.accueil.erreur = 'autreSession';
+    rendre();
+    return;
+  }
   await partage.envoyer({ type: 'APPAREIL_REJOINT', appareil });
   if (placeDeLAppareil(partage.lire(), appareil)) {
     memoriserBinome(code);
@@ -608,12 +615,59 @@ function synchroniserEvenements() {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Partie d'une autre session (AJOUT du 07/12/2026, cahier des charges, section 26)
+// ---------------------------------------------------------------------------
+
+/**
+ * Le code du binôme (sessionStorage) et la partie sur un seul appareil (localStorage) restent dans le navigateur du
+ * joueur. Avant le 07/12/2026, rouvrir le lien le ramenait donc dans sa partie précédente, même quand l'animateur avait
+ * fermé la session et en avait ouvert une nouvelle : il s'y retrouvait seul, hors de la salle.
+ *
+ * Une partie n'est à sa place que si elle appartient à la session ouverte par l'animateur, ou si ni elle ni la salle
+ * n'ont de session (partie sans écran animateur). Renvoie null si la partie est à sa place, sinon la raison, qui est
+ * aussi la clé du message de l'accueil : 'nouvelleSession' (une autre session est ouverte) ou 'sessionFermee' (sa
+ * session est fermée et aucune autre n'est ouverte). Sans salle lue (réseau injoignable), on ne sait rien : null.
+ */
+function sessionPerimee(etat) {
+  if (!salle || !etat || etat.phase === 'accueil') return null;
+  const ouverte = etatSalle().session ?? null;
+  if ((etat.session ?? null) === ouverte) return null;
+  return ouverte ? 'nouvelleSession' : 'sessionFermee';
+}
+
+/**
+ * Cet appareil laisse la partie branchée et revient à l'accueil, avec un message. La partie reste intacte dans la base
+ * (l'écran animateur ne montre que les binômes de sa session) ; seul cet appareil l'oublie.
+ */
+function laisserPartie(raison) {
+  if (fenetreStoryboard.hasAttribute('open')) fermerStoryboard();
+  fermerBinomeEnAttente();
+  if (magasin !== magasinSolo) oublierBinome();
+  if (sessionPerimee(magasinSolo.lire())) magasinSolo.envoyer({ type: 'RECOMMENCER' });
+  ui.accueil = { ecran: 'depart', info: raison };
+  brancher(magasinSolo);
+  annoncer(DEUX_APPAREILS.partieLaissee[raison]);
+}
+
+/**
+ * Pendant la partie, l'animateur ouvre une nouvelle session : un joueur dont la partie n'en fait pas partie revient à
+ * l'accueil pour former un binôme dans la nouvelle session. Une session seulement fermée ne fait sortir personne :
+ * chacun garde son écran de fin (mais sa partie ne sera pas reprise s'il recharge la page). Vrai si la partie est laissée.
+ */
+function suivreNouvelleSession() {
+  if (sessionPerimee(magasin.lire()) !== 'nouvelleSession') return false;
+  laisserPartie('nouvelleSession');
+  return true;
+}
+
 async function ouvrirSalle() {
   try {
     salle = await creerMagasinPartage({
       reducteur: reduireSalle, etatInitial: etatInitialSalle, version: VERSION_SALLE, canal: ouvrirCanalSalle(), appareil,
     });
     salle.abonner(() => {
+      if (suivreNouvelleSession()) return;
       synchroniserEvenements();
       // MODIFIÉ le 06/12/2026 (section 25.3) : la salle change à chaque geste d'un binôme (classement provisoire).
       // Redessiner l'écran à chaque fois effaçait les choix pas encore envoyés : seulement si ce qu'il en montre change
@@ -624,7 +678,7 @@ async function ouvrirSalle() {
     // En ligne, une coupure passagère ne doit pas détacher le binôme de l'animateur : on réessaie
     if (NOM_RESEAU === 'firebase') {
       setTimeout(() => ouvrirSalle().then(() => {
-        if (!salle) return;
+        if (!salle || suivreNouvelleSession()) return;
         synchroniserEvenements();
         rendre();
       }), 5000);
@@ -632,18 +686,24 @@ async function ouvrirSalle() {
   }
 }
 
-/** Au chargement : si cet onglet avait rejoint un binôme, on y revient. */
+/**
+ * Au chargement : si cet onglet avait rejoint un binôme, on y revient. MODIFIÉ le 07/12/2026 (section 26) : seulement
+ * si ce binôme, ou la partie sur un seul appareil, appartient à la session ouverte ; sinon, accueil avec un message.
+ */
 async function demarrer() {
   await ouvrirSalle();
+  let laissee = null;
   const code = binomeMemorise();
   if (code) {
     try {
       const partage = await ouvrirBinome(code);
-      if (partage.existe() && placeDeLAppareil(partage.lire(), appareil)) {
+      laissee = partage.existe() ? sessionPerimee(partage.lire()) : null;
+      if (laissee) {
+        partage.fermer();
+      } else if (partage.existe() && placeDeLAppareil(partage.lire(), appareil)) {
         brancher(partage);
         return;
-      }
-      if (partage.existe()) {
+      } else if (partage.existe()) {
         // Un autre appareil a pris notre place pendant notre absence : on propose de la reprendre
         ui.accueil = { ecran: 'complet', code, roles: rolesDesPlaces(partage.lire()), partage };
       } else {
@@ -659,6 +719,13 @@ async function demarrer() {
     }
     oublierBinome();
   }
+  // La partie sur un seul appareil est gardée dans localStorage, commune à tous les onglets : même règle
+  const soloLaissee = sessionPerimee(magasinSolo.lire());
+  if (soloLaissee) {
+    magasinSolo.envoyer({ type: 'RECOMMENCER' });
+    laissee ??= soloLaissee;
+  }
+  if (laissee && !ui.accueil) ui.accueil = { ecran: 'depart', info: laissee };
   brancher(magasinSolo);
 }
 
