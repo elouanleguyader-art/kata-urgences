@@ -28,16 +28,23 @@ const plaque = (titre, { focus = true } = {}) => `<div class="plaque">
 // Accueil : créer ou rejoindre un binôme, ou jouer sur un seul appareil
 // ---------------------------------------------------------------------------
 
-/** erreur : la création du binôme a échoué (jeu en ligne sans réseau). */
-function choixDepart({ erreur = null } = {}) {
+/**
+ * erreur : la création du binôme a échoué (jeu en ligne sans réseau).
+ * info : cet appareil vient de laisser une partie d'une autre session (AJOUT du 07/12/2026, section 26).
+ */
+function choixDepart({ erreur = null, info = null } = {}) {
   const message = erreur
     ? `<p class="message message-erreur" role="alert">${ico('alerte')}<span>${esc(D.saisie[erreur])}</span></p>`
+    : '';
+  const laissee = info && D.partieLaissee[info]
+    ? `<p class="message message-info" role="status">${ico('info')}<span>${esc(D.partieLaissee[info])}</span></p>`
     : '';
   // En ligne, le second appareil est un vrai téléphone : la note sur les onglets n'a plus lieu d'être
   const note = NOM_RESEAU === 'local' ? `<p class="note">${esc(D.noteLocal)}</p>` : '';
   return `<div class="plein">
     ${plaque(ACCUEIL.titre)}
     <p class="accroche">${esc(ACCUEIL.message)}</p>
+    ${laissee}
     <div class="choix-depart">
       <button type="button" class="btn btn-role btn-plein" data-cmd="creerBinome" data-autofocus>${ico('personnes')}${esc(D.creer)}</button>
       <button type="button" class="btn btn-contour btn-plein" data-cmd="montrerRejoindre">${ico('fleche')}${esc(D.rejoindre)}</button>
