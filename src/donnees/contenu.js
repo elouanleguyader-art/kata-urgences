@@ -65,6 +65,15 @@ export const DEUX_APPAREILS = {
     invalide: 'Le code compte 4 chiffres.', // AJOUT
     inconnu: 'Aucun binôme avec ce code. Vérifiez-le avec votre partenaire.', // AJOUT
     erreur: 'La connexion a échoué. Réessayez.', // AJOUT
+    autreSession: "Ce code est celui d'un binôme d'une autre session. Vérifiez-le avec votre partenaire, ou créez un nouveau binôme.", // AJOUT du 07/12/2026 (section 26)
+  },
+  /**
+   * Partie d'une autre session laissée sur cet appareil (AJOUT du 07/12/2026, cahier des charges, section 26) : message
+   * de l'accueil.
+   */
+  partieLaissee: {
+    sessionFermee: 'La session de votre partie précédente est terminée. Créez ou rejoignez un binôme pour repartir de zéro.', // AJOUT
+    nouvelleSession: "L'animateur a ouvert une nouvelle session. Créez ou rejoignez un binôme pour y participer.", // AJOUT
   },
   complet: {
     titre: 'Ce binôme est déjà complet', // AJOUT
